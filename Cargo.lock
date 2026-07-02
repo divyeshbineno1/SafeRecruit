@@ -315,8 +315,10 @@ name = "domain"
 version = "0.0.0"
 dependencies = [
  "indexmap",
+ "insta",
  "proptest",
  "rand",
+ "rstest",
  "serde",
  "serde_json",
  "testkit",

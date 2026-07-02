@@ -1,0 +1,39 @@
+---
+source: crates/domain/tests/golden_ada.rs
+expression: "serde_json::json!({ \"ranked\": ranked, \"golden\": golden_value })"
+---
+{
+  "golden": "Text(\"Ada Lovelace\")",
+  "ranked": [
+    {
+      "authority": 70,
+      "confidence": 0.95,
+      "polarity": "Negated",
+      "value": "Text(\"Ada Byron\")"
+    },
+    {
+      "authority": 80,
+      "confidence": 0.9,
+      "polarity": "Asserted",
+      "value": "Text(\"Ada Lovelace\")"
+    },
+    {
+      "authority": 60,
+      "confidence": 0.9,
+      "polarity": "Asserted",
+      "value": "Text(\"Ada King-Noel\")"
+    },
+    {
+      "authority": 95,
+      "confidence": 0.7,
+      "polarity": "Asserted",
+      "value": "Text(\"A. Lovelace\")"
+    },
+    {
+      "authority": 40,
+      "confidence": 0.5,
+      "polarity": "Uncertain",
+      "value": "Text(\"Countess Lovelace\")"
+    }
+  ]
+}

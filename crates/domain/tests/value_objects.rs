@@ -4,8 +4,8 @@
 use std::collections::BTreeMap;
 
 use domain::{
-    DomainError, EdgeKey, EdgeRecord, GraphSnapshot, PersonId, PersonNode, PolicyProfile, ScanId,
-    ScanOutcome, SourceSpan, StoppedReason, TenantId,
+    Depth, DomainError, EdgeKey, EdgeRecord, GraphSnapshot, PersonId, PersonNode, PolicyProfile,
+    ScanBudget, ScanId, ScanOutcome, SourceSpan, StoppedReason, TenantId,
 };
 use testkit::{SeqIdGenerator, TestClock, canonical_json};
 use time::macros::datetime;
@@ -13,30 +13,35 @@ use uuid::Uuid;
 
 #[test]
 fn source_span_valid_and_helpers() {
-    let s = SourceSpan::new(3, 7).unwrap();
+    let s = SourceSpan::new(3, 7, "quot").unwrap();
     assert_eq!(s.start, 3);
     assert_eq!(s.end, 7);
+    assert_eq!(s.quote, "quot");
     assert_eq!(s.len(), 4);
     assert!(!s.is_empty());
 
-    let empty = SourceSpan::new(5, 5).unwrap();
+    let empty = SourceSpan::new(5, 5, "").unwrap();
     assert!(empty.is_empty());
     assert_eq!(empty.len(), 0);
 }
 
 #[test]
 fn source_span_rejects_inverted() {
-    let err = SourceSpan::new(9, 4).unwrap_err();
-    assert_eq!(err, DomainError::InvalidSpan { start: 9, end: 4 });
-    assert!(err.to_string().contains("invalid source span"));
+    let err = SourceSpan::new(9, 4, "x").unwrap_err();
+    assert_eq!(err, DomainError::SpanOutOfOrder { start: 9, end: 4 });
+    assert!(err.to_string().contains("source span end"));
 }
 
 #[test]
-fn source_span_serde_roundtrip() {
-    let s = SourceSpan::new(1, 10).unwrap();
+fn source_span_roundtrips_multibyte_quote() {
+    // Byte offsets over a Devanagari + emoji quote survive serde round-trip verbatim.
+    let quote = "नमस्ते 👋";
+    let s = SourceSpan::new(0, quote.len(), quote).unwrap();
     let json = serde_json::to_string(&s).unwrap();
     let back: SourceSpan = serde_json::from_str(&json).unwrap();
     assert_eq!(s, back);
+    assert_eq!(back.quote, quote);
+    assert_eq!(back.len(), quote.len());
 }
 
 #[test]
@@ -65,28 +70,43 @@ fn policy_profile_serializes_lowercase() {
 }
 
 #[test]
-fn stopped_reason_tags_and_roundtrip() {
-    // The three DOMAIN early-stop tags. P6 maps AssociateExpansionGated -> wire PolicyGated; the
-    // domain enum keeps these exact spellings (P1's ada_frontier@compliant golden asserts them).
+fn stopped_reason_variants_roundtrip() {
+    // The three DOMAIN early-stop tags (now field-carrying). P6 maps AssociateExpansionGated ->
+    // wire PolicyGated; the domain enum keeps these exact spellings + fields.
     let cases = [
-        (StoppedReason::BudgetExhausted, "\"BudgetExhausted\""),
-        (StoppedReason::DepthReached, "\"DepthReached\""),
-        (
-            StoppedReason::AssociateExpansionGated,
-            "\"AssociateExpansionGated\"",
-        ),
+        StoppedReason::BudgetExhausted {
+            budget: ScanBudget(10),
+            expanded: 3,
+        },
+        StoppedReason::DepthReached {
+            max_depth: Depth(2),
+        },
+        StoppedReason::AssociateExpansionGated {
+            profile: PolicyProfile::Compliant,
+        },
     ];
-    for (reason, tag) in cases {
-        assert_eq!(serde_json::to_string(&reason).unwrap(), tag);
-        let back: StoppedReason = serde_json::from_str(tag).unwrap();
+    for reason in cases {
+        let j = serde_json::to_string(&reason).unwrap();
+        let back: StoppedReason = serde_json::from_str(&j).unwrap();
         assert_eq!(reason, back);
     }
+    // The gated profile renders lowercase (matches POLICY_PROFILE + the P6 wire `profile`).
+    let gated = StoppedReason::AssociateExpansionGated {
+        profile: PolicyProfile::Compliant,
+    };
+    assert!(
+        serde_json::to_string(&gated)
+            .unwrap()
+            .contains("\"compliant\"")
+    );
 }
 
 #[test]
 fn scan_outcome_distinguishes_drain_from_early_stop() {
     let completed = ScanOutcome::Completed;
-    let stopped = ScanOutcome::Stopped(StoppedReason::DepthReached);
+    let stopped = ScanOutcome::Stopped(StoppedReason::DepthReached {
+        max_depth: Depth(1),
+    });
     assert_ne!(completed, stopped);
     for oc in [completed, stopped] {
         let j = serde_json::to_string(&oc).unwrap();

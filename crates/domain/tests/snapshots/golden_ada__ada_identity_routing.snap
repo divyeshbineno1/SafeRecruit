@@ -1,0 +1,9 @@
+---
+source: crates/domain/tests/golden_ada.rs
+expression: decisions
+---
+{
+  "ambiguous": "ReviewRequired",
+  "exact_key": "AutoMerge",
+  "name_only": "NoMerge"
+}

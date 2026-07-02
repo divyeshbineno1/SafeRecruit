@@ -1,0 +1,153 @@
+---
+source: crates/domain/tests/golden_ada.rs
+expression: result
+---
+{
+  "outcome": "Completed",
+  "expanded": [
+    "016f5e66-e800-7000-8000-000000000001",
+    "016f5e66-e800-7000-8000-000000000002",
+    "016f5e66-e800-7000-8000-000000000003",
+    "016f5e66-e800-7000-8000-000000000004",
+    "016f5e66-e800-7000-8000-000000000005"
+  ],
+  "boundary": [],
+  "persons": [
+    {
+      "id": "016f5e66-e800-7000-8000-000000000001",
+      "tenant": "016f5e66-e800-7000-8000-000000000000",
+      "display_name": "Ada Lovelace",
+      "identities": []
+    },
+    {
+      "id": "016f5e66-e800-7000-8000-000000000002",
+      "tenant": "016f5e66-e800-7000-8000-000000000000",
+      "display_name": "Charles Babbage",
+      "identities": []
+    },
+    {
+      "id": "016f5e66-e800-7000-8000-000000000003",
+      "tenant": "016f5e66-e800-7000-8000-000000000000",
+      "display_name": "Mary Somerville",
+      "identities": []
+    },
+    {
+      "id": "016f5e66-e800-7000-8000-000000000004",
+      "tenant": "016f5e66-e800-7000-8000-000000000000",
+      "display_name": "Augustus De Morgan",
+      "identities": []
+    },
+    {
+      "id": "016f5e66-e800-7000-8000-000000000005",
+      "tenant": "016f5e66-e800-7000-8000-000000000000",
+      "display_name": "Michael Faraday",
+      "identities": []
+    }
+  ],
+  "edges": [
+    {
+      "id": "016f5e66-e800-7000-8000-000000000006",
+      "tenant": "016f5e66-e800-7000-8000-000000000000",
+      "src": "016f5e66-e800-7000-8000-000000000001",
+      "dst": "016f5e66-e800-7000-8000-000000000002",
+      "relation": "tagged",
+      "directed": true,
+      "confidence": 0.9,
+      "provenance": {
+        "source_id": "public_web",
+        "source_url": "https://example.test/subject",
+        "source_authority": 50,
+        "captured_at": "2020-01-02T00:00:00Z",
+        "method": "public_web_fetch",
+        "extractor": {
+          "name": "testkit",
+          "version": 1
+        },
+        "confidence": 1.0
+      },
+      "source_span": null,
+      "valid_time": {
+        "from": "2020-01-01T00:00:00Z",
+        "to": null
+      }
+    },
+    {
+      "id": "016f5e66-e800-7000-8000-000000000007",
+      "tenant": "016f5e66-e800-7000-8000-000000000000",
+      "src": "016f5e66-e800-7000-8000-000000000001",
+      "dst": "016f5e66-e800-7000-8000-000000000003",
+      "relation": "mentioned",
+      "directed": true,
+      "confidence": 0.8,
+      "provenance": {
+        "source_id": "public_web",
+        "source_url": "https://example.test/subject",
+        "source_authority": 50,
+        "captured_at": "2020-01-02T00:00:00Z",
+        "method": "public_web_fetch",
+        "extractor": {
+          "name": "testkit",
+          "version": 1
+        },
+        "confidence": 1.0
+      },
+      "source_span": null,
+      "valid_time": {
+        "from": "2020-01-01T00:00:00Z",
+        "to": null
+      }
+    },
+    {
+      "id": "016f5e66-e800-7000-8000-000000000008",
+      "tenant": "016f5e66-e800-7000-8000-000000000000",
+      "src": "016f5e66-e800-7000-8000-000000000001",
+      "dst": "016f5e66-e800-7000-8000-000000000004",
+      "relation": "appears_with",
+      "directed": true,
+      "confidence": 0.7,
+      "provenance": {
+        "source_id": "public_web",
+        "source_url": "https://example.test/subject",
+        "source_authority": 50,
+        "captured_at": "2020-01-02T00:00:00Z",
+        "method": "public_web_fetch",
+        "extractor": {
+          "name": "testkit",
+          "version": 1
+        },
+        "confidence": 1.0
+      },
+      "source_span": null,
+      "valid_time": {
+        "from": "2020-01-01T00:00:00Z",
+        "to": null
+      }
+    },
+    {
+      "id": "016f5e66-e800-7000-8000-000000000009",
+      "tenant": "016f5e66-e800-7000-8000-000000000000",
+      "src": "016f5e66-e800-7000-8000-000000000001",
+      "dst": "016f5e66-e800-7000-8000-000000000005",
+      "relation": "follows",
+      "directed": true,
+      "confidence": 0.6,
+      "provenance": {
+        "source_id": "public_web",
+        "source_url": "https://example.test/subject",
+        "source_authority": 50,
+        "captured_at": "2020-01-02T00:00:00Z",
+        "method": "public_web_fetch",
+        "extractor": {
+          "name": "testkit",
+          "version": 1
+        },
+        "confidence": 1.0
+      },
+      "source_span": null,
+      "valid_time": {
+        "from": "2020-01-01T00:00:00Z",
+        "to": null
+      }
+    }
+  ]
+}

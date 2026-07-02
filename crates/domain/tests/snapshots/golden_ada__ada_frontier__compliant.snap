@@ -1,0 +1,31 @@
+---
+source: crates/domain/tests/golden_ada.rs
+expression: result
+---
+{
+  "outcome": {
+    "Stopped": {
+      "AssociateExpansionGated": {
+        "profile": "compliant"
+      }
+    }
+  },
+  "expanded": [
+    "016f5e66-e800-7000-8000-000000000001"
+  ],
+  "boundary": [
+    "016f5e66-e800-7000-8000-000000000002",
+    "016f5e66-e800-7000-8000-000000000003",
+    "016f5e66-e800-7000-8000-000000000004",
+    "016f5e66-e800-7000-8000-000000000005"
+  ],
+  "persons": [
+    {
+      "id": "016f5e66-e800-7000-8000-000000000001",
+      "tenant": "016f5e66-e800-7000-8000-000000000000",
+      "display_name": "Ada Lovelace",
+      "identities": []
+    }
+  ],
+  "edges": []
+}

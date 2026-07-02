@@ -1,32 +1,37 @@
 //! The byte-offset span primitive.
 //!
-//! Named `SourceSpan` (NOT `ByteSpan`) from the first commit so P1 extends THIS type with a
-//! verbatim `quote: String` field and P4 reuses it — no rename fork of the span coordinate system
-//! that P2/P3 persist. Offsets are BYTE offsets into UTF-8 source; callers MUST land them on
-//! `char` boundaries (`str::char_indices`) so P4's span verifier never reintroduces the
-//! multibyte-slice panic. Real slicing arrives in P4; the invariant is documented now.
+//! Named `SourceSpan` (NOT `ByteSpan`) since P0; P1 extends it with a verbatim `quote` field (P4
+//! reuses this exact type and must not declare a second one). Offsets are BYTE offsets into UTF-8
+//! source; callers MUST land them on `char` boundaries (`str::char_indices`). Real slicing is P4;
+//! construction validates `start <= end` now.
 
 use crate::error::DomainError;
 
-/// A half-open `[start, end)` byte range into some source text.
+/// A half-open `[start, end)` byte range into some source text, plus the verbatim quoted slice.
 #[derive(
-    Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, serde::Serialize, serde::Deserialize,
+    Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, serde::Serialize, serde::Deserialize,
 )]
 pub struct SourceSpan {
     /// Inclusive start byte offset (must be a UTF-8 char boundary).
     pub start: usize,
     /// Exclusive end byte offset (must be a UTF-8 char boundary), `>= start`.
     pub end: usize,
+    /// The verbatim source slice the span refers to (kept for evidence/audit).
+    pub quote: String,
 }
 
 impl SourceSpan {
-    /// Construct a span, rejecting `end < start`. Does not (yet) validate char boundaries —
-    /// that check binds to concrete source text in P4.
-    pub fn new(start: usize, end: usize) -> Result<Self, DomainError> {
+    /// Construct a span, rejecting `end < start`. Does not (yet) validate char boundaries against a
+    /// concrete source — that binds in P4.
+    pub fn new(start: usize, end: usize, quote: impl Into<String>) -> Result<Self, DomainError> {
         if end < start {
-            return Err(DomainError::InvalidSpan { start, end });
+            return Err(DomainError::SpanOutOfOrder { start, end });
         }
-        Ok(Self { start, end })
+        Ok(Self {
+            start,
+            end,
+            quote: quote.into(),
+        })
     }
 
     /// Length in bytes.
