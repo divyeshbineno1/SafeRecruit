@@ -17,6 +17,9 @@ pub mod enrichment_stage;
 pub mod extraction_repo;
 pub mod llm;
 
+// P5 search ports (async SearchIndex + Embedder).
+pub mod search;
+
 pub use access_log::{AccessAction, AccessEntry, AccessFilter, AccessLog};
 pub use person_graph::{
     Assertion, GoldenDatum, NeighborNode, Neighborhood, PersonGraphRepo, Predicate,
@@ -28,4 +31,9 @@ pub use enrichment_stage::EnrichmentStage;
 pub use extraction_repo::{ExtractionRepo, ExtractionRunRecord, PersistOutcome, RunDatum, RunEdge};
 pub use llm::{ChunkContext, EnricherError, LLMEnricher};
 pub use raw_store::RawStore;
+pub use search::{
+    CandidateId, DocFacet, EmbedError, Embedder, FacetHit, HitRow, IndexState, LexicalHit,
+    LexicalQuery, SearchDocument, SearchError, SearchIndex, SearchQuery, StoredEmbedding,
+    VectorHit,
+};
 pub use source_connector::SourceConnector;

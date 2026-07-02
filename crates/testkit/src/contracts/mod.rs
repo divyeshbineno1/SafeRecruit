@@ -9,3 +9,4 @@ pub mod raw_store;
 pub mod source_connector;
 // P4 enrichment contract.
 pub mod llm_enricher;
+pub mod search_index;

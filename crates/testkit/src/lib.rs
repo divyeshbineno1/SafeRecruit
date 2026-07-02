@@ -14,6 +14,7 @@ pub mod fakes;
 pub mod fixtures;
 pub mod persistence; // P2 in-memory PersonGraphRepo/AccessLog reference store
 pub mod seams;
+pub mod search; // P5 in-memory SearchIndex + FakeEmbedder
 
 pub use acquisition::{FakeSourceConnector, InMemoryRawStore, sha256_digest};
 pub use builders::{DatumBuilder, Mint, PersonBuilder, sample_provenance};
@@ -27,3 +28,4 @@ pub use fakes::FakePolicyGate;
 pub use fixtures::AdaFixture;
 pub use persistence::{InMemoryAccessLog, InMemoryPersonGraphRepo};
 pub use seams::{SeededRng, SeqIdGenerator, TestClock};
+pub use search::{FailingEmbedder, FakeEmbedder, InMemorySearchIndex};

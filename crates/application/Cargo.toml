@@ -18,6 +18,8 @@ uuid = { workspace = true }
 rand = { workspace = true }
 rand_chacha = { workspace = true }
 tracing = { workspace = true }
+# query/golden fingerprints + embedding input hashes (application is not the pure domain).
+sha2 = { workspace = true }
 # async-trait powers the async DRIVEN ports (PersonGraphRepo/AccessLog) — application/adapter-only,
 # never a domain dep (the direction xtask fails on async-trait-in-domain).
 async-trait = { workspace = true }
@@ -28,6 +30,9 @@ rstest = { workspace = true }
 proptest = { workspace = true }
 insta = { workspace = true }
 serde_json = { workspace = true }
+tokio = { workspace = true }
+time = { workspace = true }
+uuid = { workspace = true }
 # `test` enables figment::Jail (isolated, env-restoring config testing).
 figment = { workspace = true, features = ["test"] }
 

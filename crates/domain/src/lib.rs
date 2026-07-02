@@ -17,6 +17,7 @@ pub mod ids;
 pub mod policy;
 pub mod policy_profile;
 pub mod ports;
+pub mod search;
 pub mod survivorship;
 pub mod value;
 
@@ -81,4 +82,14 @@ pub use enrichment::{
     RawEdge, ReasoningEffort, Residual, SchemaVersion, SpanRef, SpanVerdict, SubjectKey,
     UnavailableCause, Verbosity, compute_coverage, dedup_key, losslessness_gap, rebase_span,
     residual_complement, subject_key, to_datum_unavailable, verify_span,
+};
+
+// P5 search domain (pure & sync). NB: the P5 `search::SearchQuery` is NOT re-exported here — it would
+// clash with P3's `value::acquisition::SearchQuery` (the SearXNG discovery query, a different
+// concept); reference it as `domain::search::SearchQuery`.
+pub use search::{
+    CanonicalPersonId, DegradedReason, Dimension, DisplayName, EfSearch, EmbedderVersion,
+    Embedding, EmbeddingModel, FacetFilter, FacetKind, FacetValue, FusedHit, Limit, OrderedScore,
+    QueryText, RankSignal, RankedItem, RankedList, RrfK, SearchHit, SearchMode, SearchResults,
+    normalize_facet, rrf_fuse,
 };

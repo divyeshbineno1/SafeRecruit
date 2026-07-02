@@ -43,4 +43,13 @@ pub enum DomainError {
     /// A person name was empty/whitespace-only. (P3 acquisition.)
     #[error("person name must be non-empty")]
     InvalidPersonName,
+    /// A search query text was empty/whitespace-only. (P5 search.)
+    #[error("query text must be non-empty")]
+    EmptyQuery,
+    /// A search limit was 0 or exceeded the maximum. (P5 search.)
+    #[error("search limit must be within 1..=200")]
+    InvalidLimit,
+    /// An embedding vector was empty. (P5 search.)
+    #[error("embedding must be non-empty")]
+    EmptyEmbedding,
 }

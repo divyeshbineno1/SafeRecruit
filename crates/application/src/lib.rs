@@ -5,12 +5,14 @@
 //! connectors, LLM, search) land here in later phases under `src/ports`; none exist yet in P0.
 
 pub mod acquisition;
+pub mod actor;
 pub mod config;
 pub mod enrichment;
 pub mod error;
 pub mod platform;
 pub mod policy;
 pub mod ports;
+pub mod search_service;
 
 pub use config::{
     AppConfig, ConfigError, ConfigSource, base_figment, load_config, load_config_from, provenance,
@@ -32,11 +34,18 @@ pub use ports::{
 };
 
 pub use acquisition::{CaptureSummary, ScanReport, UnavailableSummary, run_scan};
+pub use actor::Actor;
 pub use enrichment::normalized::NormalizedGraph;
 pub use enrichment::{
     EnrichmentInput, EnrichmentOutcome, EnrichmentPipeline, EnrichmentRunCtx, PipelineConfig,
     ResolvedEntity,
 };
+pub use ports::{
+    CandidateId, DocFacet, EmbedError, Embedder, FacetHit, HitRow, IndexState, LexicalHit,
+    LexicalQuery, SearchDocument, SearchError, SearchIndex, SearchQuery, StoredEmbedding,
+    VectorHit,
+};
+pub use search_service::{GoldenPersonView, ReindexOutcome, SearchService};
 
 // Re-export the domain profile so later specs' `application::PolicyProfile` call-sites compile.
 pub use domain::{PolicyProfile, PolicyProfileId};
