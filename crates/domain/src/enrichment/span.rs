@@ -44,7 +44,7 @@ impl FuzzyTolerance {
 }
 
 /// The outcome of verifying a quote against `full_text` at a byte span.
-#[derive(Clone, PartialEq, Eq, Debug, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case", tag = "verdict")]
 pub enum SpanVerdict {
     /// The byte slice equals the quote exactly.

@@ -9,7 +9,7 @@ pub mod drift;
 pub mod output;
 pub mod span;
 
-pub use coverage::{Coverage, Residual, compute_coverage, losslessness_gap};
+pub use coverage::{Coverage, Residual, compute_coverage, losslessness_gap, residual_complement};
 pub use drift::{
     DriftProvenance, EnrichmentStop, PromptId, ReasoningEffort, SchemaVersion, UnavailableCause,
     Verbosity, to_datum_unavailable,

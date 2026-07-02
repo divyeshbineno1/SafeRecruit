@@ -6,6 +6,7 @@
 
 pub mod acquisition;
 pub mod config;
+pub mod enrichment;
 pub mod error;
 pub mod platform;
 pub mod policy;
@@ -22,13 +23,20 @@ pub use policy::boot_guard::{
 };
 pub use policy::gate::{PolicyGate, ProfileGate};
 pub use policy::profile::{Decision, RailSettings, RailState, RecordingSeams, RedactionMode};
+pub use policy::redaction::{DatumRedaction, TextRedaction, Withheld};
 pub use ports::{
-    AccessAction, AccessEntry, AccessFilter, AccessLog, AcquisitionError, Assertion, ChunkContext,
-    EnricherError, GoldenDatum, LLMEnricher, NeighborNode, Neighborhood, PersonGraphRepo,
-    Predicate, RawStore, RawStoreError, SourceConnector,
+    AccessAction, AccessEntry, AccessFilter, AccessLog, AcquisitionError, Assertion, Chunk,
+    ChunkContext, Chunker, EnricherError, EnrichmentStage, ExtractionRepo, ExtractionRunRecord,
+    GoldenDatum, LLMEnricher, NeighborNode, Neighborhood, PersistOutcome, PersonGraphRepo,
+    Predicate, RawStore, RawStoreError, RunDatum, RunEdge, SourceConnector,
 };
 
 pub use acquisition::{CaptureSummary, ScanReport, UnavailableSummary, run_scan};
+pub use enrichment::normalized::NormalizedGraph;
+pub use enrichment::{
+    EnrichmentInput, EnrichmentOutcome, EnrichmentPipeline, EnrichmentRunCtx, PipelineConfig,
+    ResolvedEntity,
+};
 
 // Re-export the domain profile so later specs' `application::PolicyProfile` call-sites compile.
 pub use domain::{PolicyProfile, PolicyProfileId};

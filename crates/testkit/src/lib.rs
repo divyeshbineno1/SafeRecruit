@@ -9,6 +9,7 @@ pub mod contract; // P0 seam contracts (clock/id/rng/policy-gate)
 pub mod contracts; // P1 pure-port contracts (identity scorer / expansion policy)
 pub mod domain_fakes;
 pub mod enrichment; // P4 FakeEnricher + span-grounded fixtures
+pub mod extraction; // P4 in-memory ExtractionRepo reference store
 pub mod fakes;
 pub mod fixtures;
 pub mod persistence; // P2 in-memory PersonGraphRepo/AccessLog reference store
@@ -18,7 +19,10 @@ pub use acquisition::{FakeSourceConnector, InMemoryRawStore, sha256_digest};
 pub use builders::{DatumBuilder, Mint, PersonBuilder, sample_provenance};
 pub use canonical::canonical_json;
 pub use domain_fakes::{FakeExpansionPolicy, FakeScorer};
-pub use enrichment::{FakeEnricher, sample_drift, sample_pass_a};
+pub use enrichment::{
+    ADA_FULL_TEXT, FakeChunker, FakeEnricher, ada_pass_a, ada_pass_b, sample_drift, sample_pass_a,
+};
+pub use extraction::InMemoryExtractionRepo;
 pub use fakes::FakePolicyGate;
 pub use fixtures::AdaFixture;
 pub use persistence::{InMemoryAccessLog, InMemoryPersonGraphRepo};

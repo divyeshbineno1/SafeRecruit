@@ -1,10 +1,11 @@
 //! The PolicyGate strategy. One trait, one concrete `ProfileGate`; every flow consults it so
 //! there is a single testable choke point.
 
-use domain::{PolicyProfile, PolitenessDecision};
+use domain::{Datum, PolicyProfile, PolitenessDecision};
 
 use super::boot_guard::{self, BootContext, BootGuardError};
 use super::profile::{Decision, RailSettings, RailState, RecordingSeams, RedactionMode};
+use super::redaction::{self, DatumRedaction, TextRedaction};
 
 /// The policy choke point. Recording seams are invariant (always on); enforcement decisions flip
 /// by profile only.
@@ -25,6 +26,19 @@ pub trait PolicyGate: Send + Sync {
     fn requires_consent(&self) -> bool;
     /// The fail-safe boot guard.
     fn boot_guard(&self, ctx: &BootContext) -> Result<(), BootGuardError>;
+
+    /// Pre-LLM redaction hook (P4): mask protected-class spans in `text` BEFORE any model sees it,
+    /// offset-preserving so byte-spans stay valid. A pass-through no-op under `Passthrough` (dev).
+    /// The single choke point routes through `redaction_mode()`, so there is no scattered `if`.
+    fn pre_llm_redact<'a>(&self, text: &'a str) -> TextRedaction<'a> {
+        redaction::pre_llm_redact(self.redaction_mode(), text)
+    }
+
+    /// Post-extraction redaction hook (P4): drop protected-class datums AFTER extraction, with a
+    /// withholding-log entry per drop. No-op under `Passthrough`; toxicity-as-evidence is kept.
+    fn post_extract_redact(&self, datums: Vec<Datum>) -> DatumRedaction {
+        redaction::post_extract_redact(self.redaction_mode(), datums)
+    }
 
     /// Resolve the robots/rate posture for a host — the SINGLE politeness choke point (P3). The
     /// `host` is available for future per-host rules; the default keys only off the profile: `dev`

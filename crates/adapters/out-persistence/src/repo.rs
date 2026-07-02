@@ -55,7 +55,7 @@ pub(crate) async fn set_tenant(conn: &mut PgConnection, tenant: TenantId) -> Res
 }
 
 /// Insert one source row for a provenance capture; returns the minted source id.
-async fn insert_source(
+pub(crate) async fn insert_source(
     conn: &mut PgConnection,
     tenant: TenantId,
     source_id: Uuid,
@@ -82,7 +82,7 @@ async fn insert_source(
 
 /// Recompute `is_current` for a `(canonical(subject), predicate)` datum slice using P1's `golden`.
 /// Returns the number of rows whose flag actually flipped (0 when idempotent).
-async fn rebuild_slice(
+pub(crate) async fn rebuild_slice(
     conn: &mut PgConnection,
     tenant: TenantId,
     subject: SubjectRef,
@@ -153,7 +153,7 @@ async fn rebuild_slice(
 }
 
 /// Recompute `is_current` for a single edge group (edges sharing an `edge_subject_id`).
-async fn rebuild_edge(
+pub(crate) async fn rebuild_edge(
     conn: &mut PgConnection,
     tenant: TenantId,
     subject_id: Uuid,

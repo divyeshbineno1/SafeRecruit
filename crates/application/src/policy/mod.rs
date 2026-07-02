@@ -4,3 +4,6 @@
 pub mod boot_guard;
 pub mod gate;
 pub mod profile;
+pub mod redaction;
+
+pub use gate::PolicyGate;

@@ -9,6 +9,35 @@ license.workspace = true
 [dependencies]
 application = { workspace = true }
 domain = { workspace = true }
+async-trait = { workspace = true }
+tokio = { workspace = true }
+reqwest = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+sha2 = { workspace = true }
+schemars = { workspace = true }
+jsonschema = { workspace = true }
+tiktoken-rs = { workspace = true }
+backon = { workspace = true }
+time = { workspace = true }
+# Real Entra auth (AzureCliCredential -> `az login`). Gated so the default/test build never compiles
+# azure_identity/azure_core (the offline path injects a static CredentialProvider from testkit).
+azure_identity = { workspace = true, optional = true }
+azure_core = { workspace = true, optional = true }
+
+[features]
+# Enable the live Azure CLI credential adapter (needs `az login`). OFF by default -> offline CI.
+live = ["dep:azure_identity", "dep:azure_core"]
+
+[dev-dependencies]
+testkit = { workspace = true }
+tokio = { workspace = true }
+wiremock = { workspace = true }
+insta = { workspace = true }
+serde_json = { workspace = true }
+uuid = { workspace = true }
 
 [lints]
 workspace = true

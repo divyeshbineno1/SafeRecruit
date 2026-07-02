@@ -2,14 +2,15 @@
 //! span-grounded outputs. The real `AzureFoundryEnricher` (slice B) passes the SAME
 //! `llm_enricher_contract` over wiremock, so the fake cannot drift.
 
-use application::{ChunkContext, EnricherError, LLMEnricher};
+use application::{Chunk, ChunkContext, Chunker, EnricherError, LLMEnricher};
 use async_trait::async_trait;
 use domain::enrichment::output::{EntityKind, LocalId};
 use domain::value::datum::Field;
 use domain::value::span::SourceSpan;
 use domain::{
     Confidence, CritiqueVerdict, DriftProvenance, ExtractedEntity, PassAOutput, PassBOutput,
-    Polarity, PromptId, RawDatum, ReasoningEffort, SchemaVersion, Sha256Digest, Verbosity,
+    Polarity, PromptId, RawDatum, RawEdge, ReasoningEffort, Relation, SchemaVersion, Sha256Digest,
+    Verbosity, compute_coverage,
 };
 
 /// A frozen drift fingerprint for offline runs (golden-deployment shape: non-reasoning, versionful).
@@ -88,6 +89,118 @@ impl FakeEnricher {
             pass_b: Err(err),
             drift: sample_drift(),
         }
+    }
+
+    /// A fully-scripted enricher (fixed Pass A + Pass B + drift) — for rich golden fixtures.
+    #[must_use]
+    pub fn scripted(pass_a: PassAOutput, pass_b: PassBOutput, drift: DriftProvenance) -> Self {
+        Self {
+            pass_a: Ok(pass_a),
+            pass_b: Ok(pass_b),
+            drift,
+        }
+    }
+
+    /// A per-pass-scriptable enricher (e.g. Pass A succeeds but Pass B fails) — for asserting the
+    /// pipeline's "absence != clean" handling of a partial failure.
+    #[must_use]
+    pub fn from_results(
+        pass_a: Result<PassAOutput, EnricherError>,
+        pass_b: Result<PassBOutput, EnricherError>,
+        drift: DriftProvenance,
+    ) -> Self {
+        Self {
+            pass_a,
+            pass_b,
+            drift,
+        }
+    }
+}
+
+/// The canonical single-chunk synthetic "Ada Lovelace" text the P4 goldens extract over. Includes a
+/// protected-class attribute (`religion`) so the `compliant` profile has something to redact.
+pub const ADA_FULL_TEXT: &str = "Ada Lovelace is a mathematician at the Analytical Engine Company. She studied at the University of London and is skilled in mathematics. Her religion is Anglican. She collaborated with Charles Babbage.";
+
+fn span_of(text: &str, substr: &str) -> SourceSpan {
+    let start = text
+        .find(substr)
+        .expect("fixture substring present in ADA_FULL_TEXT");
+    SourceSpan::new(start, start + substr.len(), substr).expect("valid span")
+}
+
+/// A rich, span-grounded Pass A output over [`ADA_FULL_TEXT`]: two person entities + six datums (one
+/// protected-class `religion` datum) — every quote verbatim, so `verify_span` passes Exact.
+#[must_use]
+pub fn ada_pass_a() -> PassAOutput {
+    let t = ADA_FULL_TEXT;
+    let ada = ExtractedEntity {
+        local_id: LocalId(1),
+        kind: EntityKind::Person,
+        display: "Ada Lovelace".to_string(),
+        platform: None,
+        handle: None,
+    };
+    let babbage = ExtractedEntity {
+        local_id: LocalId(2),
+        kind: EntityKind::Person,
+        display: "Charles Babbage".to_string(),
+        platform: None,
+        handle: None,
+    };
+    let datum = |field: Field, value: &str, conf: f64| RawDatum {
+        subject_local_id: LocalId(1),
+        field,
+        value: value.to_string(),
+        value_normalized: None,
+        span: span_of(t, value),
+        confidence: Confidence::clamp(conf),
+        polarity: Polarity::Asserted,
+    };
+    let datums = vec![
+        datum(Field::Name, "Ada Lovelace", 0.98),
+        datum(Field::Title, "mathematician", 0.90),
+        datum(Field::Employer, "Analytical Engine Company", 0.85),
+        datum(Field::University, "University of London", 0.80),
+        datum(Field::Skill, "mathematics", 0.75),
+        datum(Field::Other("religion".into()), "Anglican", 0.60),
+    ];
+    let mapped: Vec<SourceSpan> = datums.iter().map(|d| d.span.clone()).collect();
+    let coverage = compute_coverage(t, &mapped, false);
+    PassAOutput {
+        entities: vec![ada, babbage],
+        datums,
+        residual: vec![],
+        coverage,
+    }
+}
+
+/// The Ada Pass B: a single collaboration edge, span-grounded.
+#[must_use]
+pub fn ada_pass_b() -> PassBOutput {
+    let edge = RawEdge {
+        src_local_id: LocalId(1),
+        dst_local_id: LocalId(2),
+        relation: Relation::Other("collaborated".into()),
+        directed: false,
+        span: span_of(ADA_FULL_TEXT, "collaborated with Charles Babbage"),
+        confidence: Confidence::clamp(0.70),
+    };
+    PassBOutput { edges: vec![edge] }
+}
+
+/// A trivial single-chunk chunker for offline pipeline tests (no tokenizer needed).
+pub struct FakeChunker;
+
+impl Chunker for FakeChunker {
+    fn plan(&self, full_text: &str) -> Vec<Chunk> {
+        if full_text.is_empty() {
+            return Vec::new();
+        }
+        vec![Chunk {
+            text: full_text.to_string(),
+            global_offset_base: 0,
+            token_count: full_text.split_whitespace().count(),
+        }]
     }
 }
 

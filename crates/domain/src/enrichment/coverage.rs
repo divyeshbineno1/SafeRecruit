@@ -86,6 +86,54 @@ pub fn compute_coverage(full_text: &str, mapped: &[SourceSpan], self_reported: b
     }
 }
 
+/// Snap `i` down/up to the nearest char boundary of `s` (panic-free slicing on any input).
+fn snap_down(s: &str, mut i: usize) -> usize {
+    while i > 0 && !s.is_char_boundary(i) {
+        i -= 1;
+    }
+    i
+}
+fn snap_up(s: &str, mut i: usize) -> usize {
+    let len = s.len();
+    while i < len && !s.is_char_boundary(i) {
+        i += 1;
+    }
+    i.min(len)
+}
+
+/// The maximal byte ranges of `full_text` NOT covered by any `mapped` span, each emitted as a
+/// `Residual` carrying its substring quote — but ONLY runs that contain a non-whitespace byte (an
+/// all-whitespace gap is vacuously covered). Guarantees losslessness BY CONSTRUCTION:
+/// `losslessness_gap(full_text, mapped, residual_complement(full_text, mapped)) == 0`. Ranges are
+/// snapped to char boundaries so slicing never panics on multibyte text.
+#[must_use]
+pub fn residual_complement(full_text: &str, mapped: &[SourceSpan]) -> Vec<Residual> {
+    let bytes = full_text.as_bytes();
+    let mut covered = vec![false; bytes.len()];
+    mark(&mut covered, mapped.iter());
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < bytes.len() {
+        if covered[i] {
+            i += 1;
+            continue;
+        }
+        let start = i;
+        while i < bytes.len() && !covered[i] {
+            i += 1;
+        }
+        let end = i;
+        if bytes[start..end].iter().any(|&b| !is_ws(b)) {
+            let s = snap_down(full_text, start);
+            let e = snap_up(full_text, end);
+            if let Ok(span) = SourceSpan::new(s, e, &full_text[s..e]) {
+                out.push(Residual::new(span));
+            }
+        }
+    }
+    out
+}
+
 /// The number of non-whitespace bytes NOT covered by `mapped ∪ residual` — `0` iff extraction is
 /// lossless (every non-whitespace byte is accounted for by a datum or an explicit residual).
 #[must_use]
@@ -149,5 +197,32 @@ mod tests {
         let t = "😀"; // 4 bytes, all >= 0x80 => all non-ws
         assert_eq!(compute_coverage(t, &[], false).chars_total, 4);
         assert_eq!(losslessness_gap(t, &[span(0, 4)], &[]), 0);
+    }
+
+    #[test]
+    fn residual_complement_makes_losslessness_hold() {
+        let t = "abc def ghi"; // non-ws runs: abc, def, ghi
+        let mapped = [span(0, 3)]; // covers "abc"
+        let residual = residual_complement(t, &mapped);
+        // The uncovered non-ws content ("def ghi", offsets 4..11) is one gap.
+        assert_eq!(residual.len(), 1);
+        assert_eq!((residual[0].span.start, residual[0].span.end), (3, 11));
+        assert_eq!(losslessness_gap(t, &mapped, &residual), 0);
+    }
+
+    #[test]
+    fn residual_complement_empty_when_all_mapped() {
+        let t = "abcdef";
+        assert!(residual_complement(t, &[span(0, 6)]).is_empty());
+        // A whitespace-only gap is not emitted (vacuously covered).
+        assert!(residual_complement("ab   ", &[span(0, 2)]).is_empty());
+    }
+
+    #[test]
+    fn residual_complement_never_panics_multibyte() {
+        let t = "नमस्ते world 😀";
+        // No mapped spans -> the whole thing is one residual, sliced at char boundaries.
+        let r = residual_complement(t, &[]);
+        assert_eq!(losslessness_gap(t, &[], &r), 0);
     }
 }

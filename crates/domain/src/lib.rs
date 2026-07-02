@@ -23,7 +23,8 @@ pub mod value;
 pub use error::DomainError;
 pub use graph::{EdgeKey, EdgeRecord, GraphSnapshot, PersonNode, SCHEMA_VERSION};
 pub use ids::{
-    AssertionId, DatumId, EdgeId, IdentityId, IdentityRef, PersonId, ScanId, SourceId, TenantId,
+    AssertionId, DatumId, EdgeId, ExtractionRunId, IdentityId, IdentityRef, PersonId, ScanId,
+    SourceId, TenantId,
 };
 pub use policy_profile::{PolicyProfile, PolicyProfileId};
 pub use ports::{Clock, IdGenerator, Rng};
@@ -79,5 +80,5 @@ pub use enrichment::{
     ExtractedEntity, FuzzyTolerance, LocalId, PassAOutput, PassBOutput, PromptId, RawDatum,
     RawEdge, ReasoningEffort, Residual, SchemaVersion, SpanRef, SpanVerdict, SubjectKey,
     UnavailableCause, Verbosity, compute_coverage, dedup_key, losslessness_gap, rebase_span,
-    subject_key, to_datum_unavailable, verify_span,
+    residual_complement, subject_key, to_datum_unavailable, verify_span,
 };

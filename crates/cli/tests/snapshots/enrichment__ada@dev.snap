@@ -1,0 +1,158 @@
+---
+source: crates/cli/tests/enrichment.rs
+expression: "NormalizedGraph::from_outcome(&outcome)"
+---
+{
+  "subjects": [
+    {
+      "key": "d\u0001ada lovelace",
+      "kind": "person",
+      "display": "Ada Lovelace",
+      "platform": null,
+      "handle": null,
+      "datums": [
+        {
+          "field": "employer",
+          "value": "Analytical Engine Company",
+          "polarity": "asserted",
+          "confidence": 0.85,
+          "span": {
+            "start": 39,
+            "end": 64,
+            "quote": "Analytical Engine Company"
+          }
+        },
+        {
+          "field": "name",
+          "value": "Ada Lovelace",
+          "polarity": "asserted",
+          "confidence": 0.98,
+          "span": {
+            "start": 0,
+            "end": 12,
+            "quote": "Ada Lovelace"
+          }
+        },
+        {
+          "field": "religion",
+          "value": "Anglican",
+          "polarity": "asserted",
+          "confidence": 0.6,
+          "span": {
+            "start": 153,
+            "end": 161,
+            "quote": "Anglican"
+          }
+        },
+        {
+          "field": "skill",
+          "value": "mathematics",
+          "polarity": "asserted",
+          "confidence": 0.75,
+          "span": {
+            "start": 124,
+            "end": 135,
+            "quote": "mathematics"
+          }
+        },
+        {
+          "field": "title",
+          "value": "mathematician",
+          "polarity": "asserted",
+          "confidence": 0.9,
+          "span": {
+            "start": 18,
+            "end": 31,
+            "quote": "mathematician"
+          }
+        },
+        {
+          "field": "university",
+          "value": "University of London",
+          "polarity": "asserted",
+          "confidence": 0.8,
+          "span": {
+            "start": 85,
+            "end": 105,
+            "quote": "University of London"
+          }
+        }
+      ]
+    },
+    {
+      "key": "d\u0001charles babbage",
+      "kind": "person",
+      "display": "Charles Babbage",
+      "platform": null,
+      "handle": null,
+      "datums": []
+    }
+  ],
+  "unattached": [],
+  "edges": [
+    {
+      "src": "d\u0001ada lovelace",
+      "dst": "d\u0001charles babbage",
+      "relation": "Other(\"collaborated\")",
+      "directed": false,
+      "confidence": 0.7
+    }
+  ],
+  "residual": [
+    {
+      "start": 12,
+      "end": 18,
+      "quote": " is a "
+    },
+    {
+      "start": 31,
+      "end": 39,
+      "quote": " at the "
+    },
+    {
+      "start": 64,
+      "end": 85,
+      "quote": ". She studied at the "
+    },
+    {
+      "start": 105,
+      "end": 124,
+      "quote": " and is skilled in "
+    },
+    {
+      "start": 135,
+      "end": 153,
+      "quote": ". Her religion is "
+    },
+    {
+      "start": 161,
+      "end": 167,
+      "quote": ". She "
+    },
+    {
+      "start": 200,
+      "end": 201,
+      "quote": "."
+    }
+  ],
+  "coverage": {
+    "chars_total": 171,
+    "chars_mapped": 114,
+    "ratio": 0.67,
+    "self_reported_complete": false
+  },
+  "drift": {
+    "model": "gpt-4.1-golden",
+    "model_version": "2025-04-14",
+    "deployment": "gpt-4-1-golden",
+    "api_version": "2025-03-01-preview",
+    "prompt_id": "pass_a.v1",
+    "prompt_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+    "schema_version": "v1",
+    "schema_sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+    "reasoning_effort": "Low",
+    "verbosity": "Low"
+  },
+  "stopped": null,
+  "withheld": []
+}

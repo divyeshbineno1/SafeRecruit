@@ -83,10 +83,15 @@ encoding_rs = "0.8"
 whatlang = "0.16"
 mime = "0.3"
 async-openai = "0.41"
-azure_identity = "1.0"
-azure_core = "1.0"
+# Lean auth config chosen at ACTIVATION (versions unchanged): the CLI credential shells out to `az`,
+# so `default-features = false` drops azure_core's own reqwest 0.13 + hyper stack (94 vs 143 crates)
+# and avoids shipping two reqwest majors alongside P3's reqwest 0.12. `tokio` = non-blocking executor.
+azure_identity = { version = "1.0", default-features = false, features = ["tokio"] }
+azure_core = { version = "1.0", default-features = false }
 schemars = "0.8"
-jsonschema = "0.42"
+# `default-features = false` drops jsonschema's default `resolve-http`/tls stack (another reqwest 0.13);
+# fully-inlined strict schemas need no remote `$ref` resolution.
+jsonschema = { version = "0.42", default-features = false }
 tiktoken-rs = "0.12"
 sha2 = "0.10"
 backon = "1"

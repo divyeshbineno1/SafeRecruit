@@ -61,6 +61,11 @@ uuid_id!(
     /// Identifies a `same_as` merge assertion (so a merge can be reversed by id).
     AssertionId
 );
+uuid_id!(
+    /// Identifies a single LLM extraction run — a versioned, re-runnable projection over immutable
+    /// raw, keyed by content+prompt+schema+model hashes. NEW in P4.
+    ExtractionRunId
+);
 
 /// A stable source key such as `"public_web"`, `"linkedin"`. Not a UUID — a human-stable string
 /// interned at capture; `Ord` for deterministic iteration.
