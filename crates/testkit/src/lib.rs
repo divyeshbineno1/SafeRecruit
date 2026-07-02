@@ -2,6 +2,7 @@
 //! shared port-contract suites that BOTH the fake and the real impl must pass (so fakes can't drift
 //! from reality). Consumed as a dev-dependency across the workspace.
 
+pub mod acquisition; // P3 in-memory RawStore + FakeSourceConnector
 pub mod builders;
 pub mod canonical;
 pub mod contract; // P0 seam contracts (clock/id/rng/policy-gate)
@@ -12,6 +13,7 @@ pub mod fixtures;
 pub mod persistence; // P2 in-memory PersonGraphRepo/AccessLog reference store
 pub mod seams;
 
+pub use acquisition::{FakeSourceConnector, InMemoryRawStore, sha256_digest};
 pub use builders::{DatumBuilder, Mint, PersonBuilder, sample_provenance};
 pub use canonical::canonical_json;
 pub use domain_fakes::{FakeExpansionPolicy, FakeScorer};

@@ -4,3 +4,6 @@ pub mod access_log;
 pub mod expansion_policy;
 pub mod identity_scorer;
 pub mod person_graph;
+// P3 acquisition contracts.
+pub mod raw_store;
+pub mod source_connector;

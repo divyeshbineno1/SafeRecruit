@@ -6,6 +6,7 @@ use time::OffsetDateTime;
 use crate::error::DomainError;
 use crate::ids::SourceId;
 use crate::value::confidence::Confidence;
+use crate::value::sha256::Sha256Digest;
 
 /// How a datum/edge was captured.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, serde::Serialize, serde::Deserialize)]
@@ -105,4 +106,19 @@ pub struct Provenance {
     pub extractor: Extractor,
     /// The extractor's confidence in this capture.
     pub confidence: Confidence,
+    // --- P3 acquisition-only fields. Additive: `#[serde(default, skip_serializing_if)]` so a
+    // P1/P4/manual/derived Provenance (no HTTP context) serializes BYTE-FOR-BYTE as before and the
+    // frozen P1 goldens are untouched; only a web capture populates them. ---
+    /// The content address of the raw blob this datum was extracted from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub raw_sha256: Option<Sha256Digest>,
+    /// The final URL after redirects.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub final_url: Option<String>,
+    /// The HTTP status of the capture.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub http_status: Option<u16>,
+    /// The captured content type.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub content_type: Option<String>,
 }

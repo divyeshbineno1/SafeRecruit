@@ -72,6 +72,10 @@ pub fn sample_provenance() -> Provenance {
             version: ExtractorVersion(1),
         },
         confidence: Confidence::certain(),
+        raw_sha256: None,
+        final_url: None,
+        http_status: None,
+        content_type: None,
     }
 }
 

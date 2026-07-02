@@ -1,7 +1,7 @@
 //! The PolicyGate strategy. One trait, one concrete `ProfileGate`; every flow consults it so
 //! there is a single testable choke point.
 
-use domain::PolicyProfile;
+use domain::{PolicyProfile, PolitenessDecision};
 
 use super::boot_guard::{self, BootContext, BootGuardError};
 use super::profile::{Decision, RailSettings, RailState, RecordingSeams, RedactionMode};
@@ -25,6 +25,17 @@ pub trait PolicyGate: Send + Sync {
     fn requires_consent(&self) -> bool;
     /// The fail-safe boot guard.
     fn boot_guard(&self, ctx: &BootContext) -> Result<(), BootGuardError>;
+
+    /// Resolve the robots/rate posture for a host — the SINGLE politeness choke point (P3). The
+    /// `host` is available for future per-host rules; the default keys only off the profile: `dev`
+    /// may relax (against fixtures), `compliant`/`prod` are always strict. A relaxation refused
+    /// under a strict profile is routed to the withholding log at the call site.
+    fn resolve_politeness(&self, _host: &str) -> PolitenessDecision {
+        match self.profile() {
+            PolicyProfile::Dev => PolitenessDecision::relaxed(),
+            PolicyProfile::Compliant | PolicyProfile::Prod => PolitenessDecision::strict(),
+        }
+    }
 }
 
 /// The concrete profile-driven gate. Rail settings are baked at construction.

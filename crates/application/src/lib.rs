@@ -22,8 +22,9 @@ pub use policy::boot_guard::{
 pub use policy::gate::{PolicyGate, ProfileGate};
 pub use policy::profile::{Decision, RailSettings, RailState, RecordingSeams, RedactionMode};
 pub use ports::{
-    AccessAction, AccessEntry, AccessFilter, AccessLog, Assertion, GoldenDatum, NeighborNode,
-    Neighborhood, PersonGraphRepo, Predicate,
+    AccessAction, AccessEntry, AccessFilter, AccessLog, AcquisitionError, Assertion, GoldenDatum,
+    NeighborNode, Neighborhood, PersonGraphRepo, Predicate, RawStore, RawStoreError,
+    SourceConnector,
 };
 
 // Re-export the domain profile so later specs' `application::PolicyProfile` call-sites compile.

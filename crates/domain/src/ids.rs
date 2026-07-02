@@ -85,3 +85,28 @@ impl SourceId {
         &self.0
     }
 }
+
+/// An opaque, platform-specific reference to an identity to capture (e.g. a profile URL or handle),
+/// carried as optional context on a `FetchTarget`. A stable string, `Ord` for determinism. NEW in
+/// P3 (P1 defined `IdentityId` for a resolved node; this is the pre-resolution discovery handle).
+#[derive(
+    Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, serde::Serialize, serde::Deserialize,
+)]
+pub struct IdentityRef(String);
+
+impl IdentityRef {
+    /// Construct, rejecting an empty reference.
+    pub fn new(r: impl Into<String>) -> Result<Self, crate::error::DomainError> {
+        let r = r.into();
+        if r.trim().is_empty() {
+            return Err(crate::error::DomainError::EmptySource);
+        }
+        Ok(Self(r))
+    }
+
+    /// The underlying reference.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}

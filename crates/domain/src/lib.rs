@@ -21,7 +21,9 @@ pub mod value;
 
 pub use error::DomainError;
 pub use graph::{EdgeKey, EdgeRecord, GraphSnapshot, PersonNode, SCHEMA_VERSION};
-pub use ids::{AssertionId, DatumId, EdgeId, IdentityId, PersonId, ScanId, SourceId, TenantId};
+pub use ids::{
+    AssertionId, DatumId, EdgeId, IdentityId, IdentityRef, PersonId, ScanId, SourceId, TenantId,
+};
 pub use policy_profile::{PolicyProfile, PolicyProfileId};
 pub use ports::{Clock, IdGenerator, Rng};
 
@@ -56,3 +58,16 @@ pub use value::provenance::{
     CaptureMethod, Extractor, ExtractorVersion, Provenance, SourceAuthority, SourceUrl, Timestamp,
 };
 pub use value::span::SourceSpan;
+
+// P3 acquisition value objects (pure & sync).
+pub use value::acquisition::{
+    FetchOutcome, FetchTarget, IdentityCandidate, SearchOutcome, SearchQuery, SourceKind,
+};
+pub use value::dork::{DorkSpec, DorkTerm};
+pub use value::fetch_context::FetchContext;
+pub use value::full_text::{FullText, Lang};
+pub use value::person_name::{Hints, PersonName};
+pub use value::politeness::{PolitenessDecision, RateMode, RobotsMode};
+pub use value::raw_capture::{RawBlob, RawCapture, RawMeta, RawRef};
+pub use value::sha256::Sha256Digest;
+pub use value::unavailable::{FetchUnavailableReason, Unavailable};

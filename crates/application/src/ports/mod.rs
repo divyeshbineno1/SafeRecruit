@@ -6,7 +6,16 @@
 pub mod access_log;
 pub mod person_graph;
 
+// P3 acquisition ports (SourceConnector Strategy + RawStore) + their typed errors.
+pub mod acquisition_errors;
+pub mod raw_store;
+pub mod source_connector;
+
 pub use access_log::{AccessAction, AccessEntry, AccessFilter, AccessLog};
 pub use person_graph::{
     Assertion, GoldenDatum, NeighborNode, Neighborhood, PersonGraphRepo, Predicate,
 };
+
+pub use acquisition_errors::{AcquisitionError, RawStoreError};
+pub use raw_store::RawStore;
+pub use source_connector::SourceConnector;

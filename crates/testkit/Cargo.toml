@@ -16,8 +16,11 @@ time = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 proptest = { workspace = true }
-# async-trait: the in-memory PersonGraphRepo/AccessLog fakes implement the async application ports.
+# async-trait: the in-memory PersonGraphRepo/AccessLog + RawStore/SourceConnector fakes implement
+# the async application ports.
 async-trait = { workspace = true }
+# sha2: the InMemoryRawStore fake content-addresses bytes exactly like the real FsRawStore.
+sha2 = { workspace = true }
 
 [dev-dependencies]
 # tokio drives the async contract suites in testkit's own tests.

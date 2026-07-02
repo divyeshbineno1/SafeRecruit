@@ -167,6 +167,11 @@ impl DatumRow {
                 version: ExtractorVersion(self.extractor_version.parse().unwrap_or(0)),
             },
             confidence: Confidence::clamp(self.prov_confidence),
+            // P2 persisted datums carry no HTTP capture context (P4 wires the raw_sha256 link).
+            raw_sha256: None,
+            final_url: None,
+            http_status: None,
+            content_type: None,
         };
         Ok(Datum {
             id: DatumId(self.assertion_id),

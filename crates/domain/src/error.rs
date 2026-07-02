@@ -37,4 +37,10 @@ pub enum DomainError {
     /// A merge/canonicalization operation received an empty assertion set where one was required.
     #[error("merge set must be non-empty")]
     EmptyMergeSet,
+    /// A sha256 digest was not 64 hex chars. (P3 acquisition.)
+    #[error("sha256 digest must be 64 hex characters")]
+    InvalidDigest,
+    /// A person name was empty/whitespace-only. (P3 acquisition.)
+    #[error("person name must be non-empty")]
+    InvalidPersonName,
 }
