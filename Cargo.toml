@@ -38,6 +38,7 @@ out-persistence = { path = "crates/adapters/out-persistence" }
 out-search = { path = "crates/adapters/out-search" }
 out-llm = { path = "crates/adapters/out-llm" }
 out-events = { path = "crates/adapters/out-events" }
+inbound-api = { path = "crates/adapters/inbound-api" }
 
 # --- domain allowlist (the ONLY normal deps the pure domain may carry)
 serde = { version = "1", features = ["derive"] }

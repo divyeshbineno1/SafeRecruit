@@ -29,7 +29,7 @@ async fn ada_graph_dev_golden() {
     // CLI/API parity contract. Dev: the whole cohort expanded (every node has a report, none boundary).
     let h = harness(PolicyProfile::Dev).await;
     let (scan_id, _) = h.run().await;
-    let graph = h
+    let (graph, snapshot_seq) = h
         .svc
         .graph(h.fixture.tenant, scan_id, &Actor::new("viewer"))
         .await
@@ -41,6 +41,7 @@ async fn ada_graph_dev_golden() {
             .all(|n| !n.boundary && n.report.is_some()),
         "dev: every node expanded + reported, none boundary"
     );
+    assert!(snapshot_seq > 0, "the watermark is the terminal seq");
     insta::assert_json_snapshot!("ada_graph@dev", graph);
 }
 
@@ -50,7 +51,7 @@ async fn ada_graph_compliant_golden() {
     // (boundary, no report). Provenance + confidence on every datum/edge in BOTH profiles.
     let h = harness(PolicyProfile::Compliant).await;
     let (scan_id, _) = h.run().await;
-    let graph = h
+    let (graph, _seq) = h
         .svc
         .graph(h.fixture.tenant, scan_id, &Actor::new("viewer"))
         .await

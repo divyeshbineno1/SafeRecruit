@@ -13,7 +13,12 @@ path = "src/main.rs"
 [dependencies]
 application = { workspace = true }
 domain = { workspace = true }
+inbound-api = { workspace = true }
+out-persistence = { workspace = true }
+out-events = { workspace = true }
 anyhow = { workspace = true }
+tokio = { workspace = true }
+axum = { workspace = true }
 tracing = { workspace = true }
 tracing-subscriber = { workspace = true }
 

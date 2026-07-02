@@ -9,6 +9,32 @@ license.workspace = true
 [dependencies]
 application = { workspace = true }
 domain = { workspace = true }
+axum = { workspace = true }
+tower = { workspace = true }
+tower-http = { workspace = true, features = ["trace", "request-id", "util"] }
+tokio = { workspace = true }
+tokio-stream = { workspace = true }
+futures = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+utoipa = { workspace = true, features = ["uuid"] }
+schemars = { workspace = true }
+tracing = { workspace = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+testkit = { workspace = true }
+out-persistence = { workspace = true }
+out-events = { workspace = true }
+tokio = { workspace = true }
+axum-test = { workspace = true }
+insta = { workspace = true }
+jsonschema = { workspace = true }
+serde_json = { workspace = true }
+time = { workspace = true }
+uuid = { workspace = true }
+testcontainers = { workspace = true }
+testcontainers-modules = { workspace = true, features = ["postgres"] }
 
 [lints]
 workspace = true

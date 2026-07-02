@@ -32,8 +32,8 @@ use crate::ports::AccessLog;
 use crate::ports::access_log::{AccessAction, AccessEntry};
 use crate::ports::event_bus::{EventBus, Seq};
 use crate::ports::person_graph::{GoldenDatum, PersonGraphRepo};
-use crate::ports::report_repo::ReportRepo;
-use crate::ports::scan_repo::{ScanRecord, ScanRepo, ScanStatus};
+use crate::ports::report_repo::{ReportRepo, ReportVersion};
+use crate::ports::scan_repo::{ListScansQuery, ScanRecord, ScanRepo, ScanStatus};
 use crate::report_service::ReportService;
 
 /// The maximum accepted scan depth (a bounded, non-silent limit).
@@ -367,29 +367,64 @@ impl ScanService {
         tenant: TenantId,
         scan_id: ScanId,
         actor: &Actor,
-    ) -> Result<GraphContract, ScanError> {
+    ) -> Result<(GraphContract, Seq), ScanError> {
         let rec = self
             .scans
             .get(tenant, scan_id)
             .await?
             .ok_or(ScanError::NotFound)?;
+        let snapshot_at_seq = rec.snapshot_at_seq;
         let profile = self.policy.profile();
         self.audit(tenant, actor, SubjectRef::Person(rec.root), profile)
             .await?;
 
         let root = self.graph.canonical(tenant, rec.root).await?;
-        let neighborhood = self.graph.neighbors(tenant, root, rec.depth).await?;
-        let node_ids: Vec<PersonId> = neighborhood.nodes.iter().map(|n| n.person).collect();
-        let edges = self.graph.edges_among(tenant, &node_ids).await?;
+        // Hydrate to depth+1 so the DRAWN-BUT-UNEXPANDED boundary layer (children of depth-cap /
+        // budget-drained expanded nodes, at depth max_depth+1) is materialized — the frontier draws
+        // it but a depth-capped `neighbors(root, depth)` BFS would silently truncate it.
+        let reach = Depth(rec.depth.0.saturating_add(1));
+        let neighborhood = self.graph.neighbors(tenant, root, reach).await?;
+        let candidate_ids: Vec<PersonId> = neighborhood.nodes.iter().map(|n| n.person).collect();
+        let all_edges = self.graph.edges_among(tenant, &candidate_ids).await?;
+
+        // A node is IN the scan graph iff it was expanded (has a persisted report) OR is an immediate
+        // neighbour of an expanded node (the boundary). This includes the depth-cap boundary AND
+        // excludes graph nodes the scan never drew (children of budget-drained/unexpanded nodes).
+        let mut adjacency: std::collections::BTreeMap<PersonId, BTreeSet<PersonId>> =
+            std::collections::BTreeMap::new();
+        for e in &all_edges {
+            adjacency.entry(e.src).or_default().insert(e.dst);
+            adjacency.entry(e.dst).or_default().insert(e.src);
+        }
+        let mut report_of: std::collections::BTreeMap<
+            PersonId,
+            Option<crate::contract::graph::ReportRef>,
+        > = std::collections::BTreeMap::new();
+        for n in &neighborhood.nodes {
+            report_of.insert(
+                n.person,
+                self.reports.latest_ref(tenant, scan_id, n.person).await?,
+            );
+        }
+        let is_expanded = |p: &PersonId| report_of.get(p).is_some_and(Option::is_some);
 
         let mut nodes = Vec::with_capacity(neighborhood.nodes.len());
         for n in &neighborhood.nodes {
+            let expanded = is_expanded(&n.person);
+            let drawn = expanded
+                || n.person == root
+                || adjacency
+                    .get(&n.person)
+                    .is_some_and(|nbrs| nbrs.iter().any(&is_expanded));
+            if !drawn {
+                continue; // a graph node the scan never drew — not silently included.
+            }
             let golden = self
                 .graph
                 .golden(tenant, SubjectRef::Person(n.person))
                 .await?;
             let display = golden_display(&golden);
-            let report = self.reports.latest_ref(tenant, scan_id, n.person).await?;
+            let report = report_of.get(&n.person).cloned().flatten();
             nodes.push(GraphViewNode {
                 person_id: n.person,
                 canonical_id: n.person,
@@ -402,6 +437,13 @@ impl ScanService {
             });
         }
 
+        // Keep only edges among the final node set.
+        let node_set: BTreeSet<PersonId> = nodes.iter().map(|n| n.person_id).collect();
+        let edges = all_edges
+            .into_iter()
+            .filter(|e| node_set.contains(&e.src) && node_set.contains(&e.dst))
+            .collect();
+
         let view = GraphView {
             scan_id,
             root,
@@ -409,7 +451,77 @@ impl ScanService {
             nodes,
             edges,
         };
-        Ok(render_graph_contract(&view))
+        Ok((render_graph_contract(&view), snapshot_at_seq))
+    }
+
+    /// The versioned rendered report for `(scan, person)` (backs GET /scans/{id}/persons/{pid}/report).
+    /// Appends a `view` audit entry (recording seam); `None` (incl. cross-tenant) -> 404.
+    pub async fn report(
+        &self,
+        tenant: TenantId,
+        scan_id: ScanId,
+        person: PersonId,
+        actor: &Actor,
+    ) -> Result<Option<ReportVersion>, ScanError> {
+        self.audit(
+            tenant,
+            actor,
+            SubjectRef::Person(person),
+            self.policy.profile(),
+        )
+        .await?;
+        Ok(self.reports.latest(tenant, scan_id, person).await?)
+    }
+
+    /// A tenant-scoped, newest-first scan list (backs GET /scans).
+    pub async fn list(
+        &self,
+        tenant: TenantId,
+        query: ListScansQuery,
+    ) -> Result<Vec<ScanRecord>, ScanError> {
+        Ok(self.scans.list(tenant, query).await?)
+    }
+
+    /// Whether `scan_id` belongs to `tenant` (the tenant-scope gate the tenant-BLIND event bus needs
+    /// before a subscribe — a cross-tenant subscribe must 404, never leak another tenant's stream).
+    pub async fn owns_scan(&self, tenant: TenantId, scan_id: ScanId) -> Result<bool, ScanError> {
+        Ok(self.scans.get(tenant, scan_id).await?.is_some())
+    }
+
+    /// The scan's snapshot watermark (the `X-Snapshot-Seq` resume cursor); `None` if unknown/cross-tenant.
+    pub async fn snapshot_seq(
+        &self,
+        tenant: TenantId,
+        scan_id: ScanId,
+    ) -> Result<Option<Seq>, ScanError> {
+        Ok(self
+            .scans
+            .get(tenant, scan_id)
+            .await?
+            .map(|r| r.snapshot_at_seq))
+    }
+
+    /// A cheap liveness probe for /healthz (a tenant-scoped scan-repo ping).
+    pub async fn ping(&self, tenant: TenantId) -> Result<(), ScanError> {
+        Ok(self.scans.ping(tenant).await?)
+    }
+
+    /// The active policy profile (for the health PolicyView the UI reflects).
+    #[must_use]
+    pub fn profile(&self) -> domain::PolicyProfile {
+        self.policy.profile()
+    }
+
+    /// Whether associate expansion is allowed under the active profile (PolicyView).
+    #[must_use]
+    pub fn expansion_allowed(&self) -> bool {
+        self.policy.associate_expansion() == Decision::Allow
+    }
+
+    /// Whether face-match is allowed under the active profile (PolicyView).
+    #[must_use]
+    pub fn face_match_allowed(&self) -> bool {
+        self.policy.face_match_allowed()
     }
 
     async fn publish(&self, ev: ScanEvent) -> Result<Seq, ScanError> {

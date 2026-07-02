@@ -9,16 +9,20 @@ fn api() -> Command {
 }
 
 #[test]
-fn dev_loopback_boots_ok() {
+fn dev_refuses_real_pii() {
+    // The permissive profile must never reach real candidate data — the fail-safe fires BEFORE any
+    // adapter is wired (before connecting), so no datastore is needed to prove it.
     api()
         .env("POLICY_PROFILE", "dev")
         .env(
             "DATABASE_URL",
             "postgres://saferecruit:pw@localhost:5432/saferecruit",
         )
-        .env("SAFERECRUIT_DATA_CLASSIFICATION", "synthetic")
+        .env("SAFERECRUIT_DATA_CLASSIFICATION", "real_pii")
+        .timeout(std::time::Duration::from_secs(20))
         .assert()
-        .success();
+        .failure()
+        .stderr(contains("error:"));
 }
 
 #[test]

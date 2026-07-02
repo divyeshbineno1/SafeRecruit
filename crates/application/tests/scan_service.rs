@@ -6,6 +6,7 @@
 
 mod scan_common;
 
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use application::{
@@ -14,13 +15,14 @@ use application::{
 };
 use async_trait::async_trait;
 use domain::{
-    Clock, Depth, IdGenerator, PersonId, PolicyProfile, ScanBudget, ScanEvent, ScanId, ScanOutcome,
-    ScanStopReason, SourceId, StoppedReason, TenantId,
+    Clock, Confidence, Depth, Edge, EdgeId, IdGenerator, PersonId, PolicyProfile, Relation,
+    ScanBudget, ScanEvent, ScanId, ScanOutcome, ScanStopReason, SourceId, StoppedReason, TenantId,
+    Timestamp, ValidInterval,
 };
 use scan_common::harness;
 use testkit::{
-    AdaFixture, InMemoryAccessLog, InMemoryPersonGraphRepo, InMemoryScanRepo, RecordingEventBus,
-    SeqIdGenerator, TestClock, sample_provenance,
+    AdaFixture, InMemoryAccessLog, InMemoryPersonGraphRepo, InMemoryReportRepo, InMemoryScanRepo,
+    PersonBuilder, RecordingEventBus, SeqIdGenerator, TestClock, sample_provenance,
 };
 use time::macros::datetime;
 
@@ -271,6 +273,97 @@ async fn run_emits_an_error_terminal_when_orchestration_fails() {
     assert!(
         matches!(rec.stopped_reason, Some(ScanStopReason::Error { .. })),
         "the record is flipped Stopped{{Error}}, not stuck Running"
+    );
+}
+
+#[tokio::test]
+async fn graph_includes_the_depth_cap_boundary_layer() {
+    // Regression (P6-C review): a chain Ada->B->C scanned at depth 1 expands Ada+B and DRAWS C as a
+    // boundary node at depth 2. GET /graph must include C (drawn-but-unexpanded, promotable), never
+    // silently truncate the depth-cap boundary layer. The star fixture never exercises this.
+    let clock: Arc<dyn Clock> = Arc::new(TestClock::fixed(datetime!(2020-01-01 00:00:00 UTC)));
+    let repo_ids: Arc<dyn IdGenerator> =
+        Arc::new(SeqIdGenerator::starting_at(1_700_000_000_000, 0));
+    let svc_ids: Arc<dyn IdGenerator> = Arc::new(SeqIdGenerator::starting_at(1_600_000_000_000, 0));
+    let graph = Arc::new(InMemoryPersonGraphRepo::new(clock.clone(), repo_ids));
+    let tenant = TenantId(uuid::Uuid::from_u128(0x7));
+    let (ada, b, c) = (
+        PersonId(uuid::Uuid::from_u128(1)),
+        PersonId(uuid::Uuid::from_u128(2)),
+        PersonId(uuid::Uuid::from_u128(3)),
+    );
+    let prov = sample_provenance();
+    for (id, name) in [(ada, "Ada"), (b, "B"), (c, "C")] {
+        let p = PersonBuilder::new(id, tenant).display_name(name).build();
+        graph.upsert_person(tenant, &p, &prov).await.unwrap();
+    }
+    let edge = |eid: u128, s: PersonId, d: PersonId| {
+        let sp = PersonBuilder::new(s, tenant).build();
+        let dp = PersonBuilder::new(d, tenant).build();
+        Edge::connect(
+            EdgeId(uuid::Uuid::from_u128(eid)),
+            &sp,
+            &dp,
+            Relation::Tagged,
+            true,
+            Confidence::certain(),
+            sample_provenance(),
+            None,
+            ValidInterval {
+                from: Timestamp::new(datetime!(2020-01-01 00:00:00 UTC)),
+                to: None,
+            },
+        )
+        .unwrap()
+    };
+    graph.add_edge(tenant, &edge(0x10, ada, b)).await.unwrap();
+    graph.add_edge(tenant, &edge(0x11, b, c)).await.unwrap();
+
+    let svc = ScanService::new(
+        graph,
+        Arc::new(InMemoryScanRepo::new()),
+        Arc::new(InMemoryReportRepo::new()),
+        Arc::new(RecordingEventBus::new()),
+        Arc::new(ProfileGate::dev()),
+        Arc::new(InMemoryAccessLog::new()),
+        clock,
+        svc_ids,
+    );
+    let cmd = ScanCommand {
+        tenant,
+        root: ada,
+        name: "Ada".to_string(),
+        depth: Depth(1),
+        budget: ScanBudget(100),
+        sources: vec![SourceId::new("public_web").unwrap()],
+        actor: Actor::new("r"),
+    };
+    let scan_id = svc.start(&cmd).await.unwrap();
+    let outcome = svc.run(scan_id, &cmd).await.unwrap();
+    assert!(
+        matches!(
+            outcome,
+            ScanOutcome::Stopped(StoppedReason::DepthReached { .. })
+        ),
+        "depth-capped"
+    );
+
+    let (g, _) = svc.graph(tenant, scan_id, &Actor::new("r")).await.unwrap();
+    let ids: BTreeSet<PersonId> = g.nodes.iter().map(|n| n.person_id).collect();
+    assert_eq!(g.nodes.len(), 3, "Ada + B (expanded) + C (boundary)");
+    assert!(
+        ids.contains(&c),
+        "the depth-cap boundary node C is NOT truncated"
+    );
+    let cn = g.nodes.iter().find(|n| n.person_id == c).unwrap();
+    assert!(
+        cn.boundary && cn.report.is_none(),
+        "C is drawn-but-unexpanded (boundary, no report)"
+    );
+    let bn = g.nodes.iter().find(|n| n.person_id == b).unwrap();
+    assert!(
+        !bn.boundary && bn.report.is_some(),
+        "B was expanded (reported, not boundary)"
     );
 }
 
