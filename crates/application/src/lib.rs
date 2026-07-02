@@ -15,7 +15,7 @@ pub use config::{
     AppConfig, ConfigError, ConfigSource, base_figment, load_config, load_config_from, provenance,
     resolve_profile,
 };
-pub use error::{AppError, RepoError};
+pub use error::{AppError, EnrichmentError, RepoError};
 pub use platform::{SeededRng, SystemClock, UuidV7IdGenerator};
 pub use policy::boot_guard::{
     BootContext, BootGuardError, DataClassification, DatastoreDescriptor, HostClass,
@@ -23,9 +23,9 @@ pub use policy::boot_guard::{
 pub use policy::gate::{PolicyGate, ProfileGate};
 pub use policy::profile::{Decision, RailSettings, RailState, RecordingSeams, RedactionMode};
 pub use ports::{
-    AccessAction, AccessEntry, AccessFilter, AccessLog, AcquisitionError, Assertion, GoldenDatum,
-    NeighborNode, Neighborhood, PersonGraphRepo, Predicate, RawStore, RawStoreError,
-    SourceConnector,
+    AccessAction, AccessEntry, AccessFilter, AccessLog, AcquisitionError, Assertion, ChunkContext,
+    EnricherError, GoldenDatum, LLMEnricher, NeighborNode, Neighborhood, PersonGraphRepo,
+    Predicate, RawStore, RawStoreError, SourceConnector,
 };
 
 pub use acquisition::{CaptureSummary, ScanReport, UnavailableSummary, run_scan};

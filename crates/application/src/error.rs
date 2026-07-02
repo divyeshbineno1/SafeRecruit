@@ -3,6 +3,7 @@
 
 use crate::config::ConfigError;
 use crate::policy::boot_guard::BootGuardError;
+use crate::ports::llm::EnricherError;
 
 /// Top-level application error surfaced to the composition roots.
 #[derive(thiserror::Error, Debug)]
@@ -16,6 +17,26 @@ pub enum AppError {
     /// A repository operation failed.
     #[error(transparent)]
     Repo(#[from] RepoError),
+    /// The enrichment pipeline failed.
+    #[error(transparent)]
+    Enrichment(#[from] EnrichmentError),
+}
+
+/// The enrichment-pipeline error (P4). Distinct from `EnricherError` (a single Azure call): an
+/// enricher failure resolves to an `unavailable` datum inside the pipeline and does NOT necessarily
+/// bubble here; this is for pipeline-level faults (persistence, misconfiguration).
+#[derive(thiserror::Error, Debug)]
+#[non_exhaustive]
+pub enum EnrichmentError {
+    /// A single Azure call failed in a way the pipeline could not turn into an `unavailable` datum.
+    #[error(transparent)]
+    Enricher(#[from] EnricherError),
+    /// Persisting assertions / the extraction run failed.
+    #[error(transparent)]
+    Repo(#[from] RepoError),
+    /// The pipeline was misconfigured (e.g. no enricher wired).
+    #[error("enrichment misconfigured: {0}")]
+    Misconfigured(String),
 }
 
 /// The port-facing repository error. ACL-FLATTENED: no `sqlx::Error`/`serde_json::Error` is stored

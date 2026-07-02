@@ -8,6 +8,7 @@
 //! ports so that "same seams + inputs => byte-identical serialized graph" holds and backs every
 //! golden. See `AGENTS.md §3/§6` and `specs/P1-pure-domain.yaml`.
 
+pub mod enrichment;
 pub mod error;
 pub mod frontier;
 pub mod graph;
@@ -71,3 +72,12 @@ pub use value::politeness::{PolitenessDecision, RateMode, RobotsMode};
 pub use value::raw_capture::{RawBlob, RawCapture, RawMeta, RawRef};
 pub use value::sha256::Sha256Digest;
 pub use value::unavailable::{FetchUnavailableReason, Unavailable};
+
+// P4 LLM-extraction domain (pure & sync).
+pub use enrichment::{
+    Coverage, CritiqueVerdict, DedupKey, DriftProvenance, EnrichmentStop, EntityKind,
+    ExtractedEntity, FuzzyTolerance, LocalId, PassAOutput, PassBOutput, PromptId, RawDatum,
+    RawEdge, ReasoningEffort, Residual, SchemaVersion, SpanRef, SpanVerdict, SubjectKey,
+    UnavailableCause, Verbosity, compute_coverage, dedup_key, losslessness_gap, rebase_span,
+    subject_key, to_datum_unavailable, verify_span,
+};

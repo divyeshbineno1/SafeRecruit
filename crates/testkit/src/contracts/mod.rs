@@ -7,3 +7,5 @@ pub mod person_graph;
 // P3 acquisition contracts.
 pub mod raw_store;
 pub mod source_connector;
+// P4 enrichment contract.
+pub mod llm_enricher;

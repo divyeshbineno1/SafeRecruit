@@ -11,11 +11,15 @@ pub mod acquisition_errors;
 pub mod raw_store;
 pub mod source_connector;
 
+// P4 LLM extraction port (the fakeable Azure boundary).
+pub mod llm;
+
 pub use access_log::{AccessAction, AccessEntry, AccessFilter, AccessLog};
 pub use person_graph::{
     Assertion, GoldenDatum, NeighborNode, Neighborhood, PersonGraphRepo, Predicate,
 };
 
 pub use acquisition_errors::{AcquisitionError, RawStoreError};
+pub use llm::{ChunkContext, EnricherError, LLMEnricher};
 pub use raw_store::RawStore;
 pub use source_connector::SourceConnector;
