@@ -4,6 +4,7 @@
 //! the boot guard, and the production seam impls (`platform`). Async **driven** ports (repos,
 //! connectors, LLM, search) land here in later phases under `src/ports`; none exist yet in P0.
 
+pub mod acquisition;
 pub mod config;
 pub mod error;
 pub mod platform;
@@ -26,6 +27,8 @@ pub use ports::{
     NeighborNode, Neighborhood, PersonGraphRepo, Predicate, RawStore, RawStoreError,
     SourceConnector,
 };
+
+pub use acquisition::{CaptureSummary, ScanReport, UnavailableSummary, run_scan};
 
 // Re-export the domain profile so later specs' `application::PolicyProfile` call-sites compile.
 pub use domain::{PolicyProfile, PolicyProfileId};

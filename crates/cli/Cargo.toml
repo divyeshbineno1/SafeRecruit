@@ -13,8 +13,14 @@ path = "src/main.rs"
 [dependencies]
 application = { workspace = true }
 domain = { workspace = true }
+# Composition root: the CLI wires the concrete outbound adapters once.
+out-connectors = { workspace = true }
+out-rawstore = { workspace = true }
 clap = { workspace = true }
 anyhow = { workspace = true }
+tokio = { workspace = true }
+serde_json = { workspace = true }
+uuid = { workspace = true }
 tracing = { workspace = true }
 tracing-subscriber = { workspace = true }
 
