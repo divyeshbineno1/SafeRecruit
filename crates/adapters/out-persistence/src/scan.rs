@@ -5,7 +5,7 @@
 
 use application::{ListScansQuery, RepoError, ScanRecord, ScanRepo, ScanStatus, Seq};
 use async_trait::async_trait;
-use domain::{Depth, ScanId, ScanStopReason, SourceId, TenantId, Timestamp};
+use domain::{Depth, PersonId, ScanId, ScanStopReason, SourceId, TenantId, Timestamp};
 use sqlx::{PgPool, Row};
 
 use crate::error::{map_json, map_sqlx};
@@ -54,6 +54,7 @@ fn row_to_record(r: &sqlx::postgres::PgRow) -> Result<ScanRecord, RepoError> {
         id: ScanId(r.get("id")),
         tenant: TenantId(r.get("tenant_id")),
         name: r.get("name"),
+        root: PersonId(r.get("root_person_id")),
         depth: Depth(r.get::<i32, _>("depth") as u16),
         sources,
         status: status_from(&r.get::<String, _>("status")),
@@ -63,8 +64,7 @@ fn row_to_record(r: &sqlx::postgres::PgRow) -> Result<ScanRecord, RepoError> {
     })
 }
 
-const COLS: &str =
-    "id, tenant_id, name, depth, sources, status, stopped_reason, snapshot_at_seq, created_at";
+const COLS: &str = "id, tenant_id, name, root_person_id, depth, sources, status, stopped_reason, snapshot_at_seq, created_at";
 
 #[async_trait]
 impl ScanRepo for PostgresScanRepo {
@@ -73,12 +73,13 @@ impl ScanRepo for PostgresScanRepo {
         let mut tx = self.pool.begin().await.map_err(map_sqlx)?;
         set_tenant(&mut tx, rec.tenant).await?;
         sqlx::query(
-            "INSERT INTO scan(id, tenant_id, name, depth, sources, status, stopped_reason, snapshot_at_seq, created_at) \
-             VALUES ($1,$2,$3,$4,$5,$6,NULL,$7,$8)",
+            "INSERT INTO scan(id, tenant_id, name, root_person_id, depth, sources, status, stopped_reason, snapshot_at_seq, created_at) \
+             VALUES ($1,$2,$3,$4,$5,$6,$7,NULL,$8,$9)",
         )
         .bind(rec.id.0)
         .bind(rec.tenant.0)
         .bind(&rec.name)
+        .bind(rec.root.0)
         .bind(i32::from(rec.depth.0))
         .bind(&sources)
         .bind(status_str(rec.status))

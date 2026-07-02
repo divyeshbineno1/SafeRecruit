@@ -1,0 +1,272 @@
+---
+source: crates/application/tests/scan_golden.rs
+expression: graph
+---
+{
+  "schema_version": 1,
+  "scan_id": "0174876e-8000-7000-8000-000000000000",
+  "root": "016f5e66-e800-7000-8000-000000000001",
+  "nodes": [
+    {
+      "person_id": "016f5e66-e800-7000-8000-000000000001",
+      "canonical_id": "016f5e66-e800-7000-8000-000000000001",
+      "depth": 0,
+      "boundary": false,
+      "display": "Ada Lovelace",
+      "report": {
+        "report_id": "0174876e-8000-7000-8000-000000000001",
+        "version": 1
+      },
+      "data": [
+        {
+          "field": "name",
+          "value": {
+            "text": "Ada Lovelace"
+          },
+          "confidence": 1.0,
+          "provenance": {
+            "source_id": "public_web",
+            "source_url": "https://example.test/subject",
+            "source_authority": 50,
+            "captured_at": "2020-01-02T00:00:00Z",
+            "method": "public_web_fetch",
+            "extractor": {
+              "name": "testkit",
+              "version": 1
+            },
+            "confidence": 1.0
+          },
+          "source_span": null
+        },
+        {
+          "field": "skill",
+          "value": {
+            "text": "mathematics"
+          },
+          "confidence": 1.0,
+          "provenance": {
+            "source_id": "public_web",
+            "source_url": "https://example.test/subject",
+            "source_authority": 50,
+            "captured_at": "2020-01-02T00:00:00Z",
+            "method": "public_web_fetch",
+            "extractor": {
+              "name": "testkit",
+              "version": 1
+            },
+            "confidence": 1.0
+          },
+          "source_span": null
+        }
+      ]
+    },
+    {
+      "person_id": "016f5e66-e800-7000-8000-000000000002",
+      "canonical_id": "016f5e66-e800-7000-8000-000000000002",
+      "depth": 1,
+      "boundary": true,
+      "display": "Charles Babbage",
+      "report": null,
+      "data": [
+        {
+          "field": "name",
+          "value": {
+            "text": "Charles Babbage"
+          },
+          "confidence": 1.0,
+          "provenance": {
+            "source_id": "public_web",
+            "source_url": "https://example.test/subject",
+            "source_authority": 50,
+            "captured_at": "2020-01-02T00:00:00Z",
+            "method": "public_web_fetch",
+            "extractor": {
+              "name": "testkit",
+              "version": 1
+            },
+            "confidence": 1.0
+          },
+          "source_span": null
+        }
+      ]
+    },
+    {
+      "person_id": "016f5e66-e800-7000-8000-000000000003",
+      "canonical_id": "016f5e66-e800-7000-8000-000000000003",
+      "depth": 1,
+      "boundary": true,
+      "display": "Mary Somerville",
+      "report": null,
+      "data": [
+        {
+          "field": "name",
+          "value": {
+            "text": "Mary Somerville"
+          },
+          "confidence": 1.0,
+          "provenance": {
+            "source_id": "public_web",
+            "source_url": "https://example.test/subject",
+            "source_authority": 50,
+            "captured_at": "2020-01-02T00:00:00Z",
+            "method": "public_web_fetch",
+            "extractor": {
+              "name": "testkit",
+              "version": 1
+            },
+            "confidence": 1.0
+          },
+          "source_span": null
+        }
+      ]
+    },
+    {
+      "person_id": "016f5e66-e800-7000-8000-000000000004",
+      "canonical_id": "016f5e66-e800-7000-8000-000000000004",
+      "depth": 1,
+      "boundary": true,
+      "display": "Augustus De Morgan",
+      "report": null,
+      "data": [
+        {
+          "field": "name",
+          "value": {
+            "text": "Augustus De Morgan"
+          },
+          "confidence": 1.0,
+          "provenance": {
+            "source_id": "public_web",
+            "source_url": "https://example.test/subject",
+            "source_authority": 50,
+            "captured_at": "2020-01-02T00:00:00Z",
+            "method": "public_web_fetch",
+            "extractor": {
+              "name": "testkit",
+              "version": 1
+            },
+            "confidence": 1.0
+          },
+          "source_span": null
+        }
+      ]
+    },
+    {
+      "person_id": "016f5e66-e800-7000-8000-000000000005",
+      "canonical_id": "016f5e66-e800-7000-8000-000000000005",
+      "depth": 1,
+      "boundary": true,
+      "display": "Michael Faraday",
+      "report": null,
+      "data": [
+        {
+          "field": "name",
+          "value": {
+            "text": "Michael Faraday"
+          },
+          "confidence": 1.0,
+          "provenance": {
+            "source_id": "public_web",
+            "source_url": "https://example.test/subject",
+            "source_authority": 50,
+            "captured_at": "2020-01-02T00:00:00Z",
+            "method": "public_web_fetch",
+            "extractor": {
+              "name": "testkit",
+              "version": 1
+            },
+            "confidence": 1.0
+          },
+          "source_span": null
+        }
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "id": "016f5e66-e800-7000-8000-000000000006",
+      "from": "016f5e66-e800-7000-8000-000000000001",
+      "to": "016f5e66-e800-7000-8000-000000000002",
+      "relation": "tagged",
+      "directed": true,
+      "confidence": 0.9,
+      "provenance": {
+        "source_id": "public_web",
+        "source_url": "https://example.test/subject",
+        "source_authority": 50,
+        "captured_at": "2020-01-02T00:00:00Z",
+        "method": "public_web_fetch",
+        "extractor": {
+          "name": "testkit",
+          "version": 1
+        },
+        "confidence": 1.0
+      }
+    },
+    {
+      "id": "016f5e66-e800-7000-8000-000000000007",
+      "from": "016f5e66-e800-7000-8000-000000000001",
+      "to": "016f5e66-e800-7000-8000-000000000003",
+      "relation": "mentioned",
+      "directed": true,
+      "confidence": 0.8,
+      "provenance": {
+        "source_id": "public_web",
+        "source_url": "https://example.test/subject",
+        "source_authority": 50,
+        "captured_at": "2020-01-02T00:00:00Z",
+        "method": "public_web_fetch",
+        "extractor": {
+          "name": "testkit",
+          "version": 1
+        },
+        "confidence": 1.0
+      }
+    },
+    {
+      "id": "016f5e66-e800-7000-8000-000000000008",
+      "from": "016f5e66-e800-7000-8000-000000000001",
+      "to": "016f5e66-e800-7000-8000-000000000004",
+      "relation": "appears_with",
+      "directed": true,
+      "confidence": 0.7,
+      "provenance": {
+        "source_id": "public_web",
+        "source_url": "https://example.test/subject",
+        "source_authority": 50,
+        "captured_at": "2020-01-02T00:00:00Z",
+        "method": "public_web_fetch",
+        "extractor": {
+          "name": "testkit",
+          "version": 1
+        },
+        "confidence": 1.0
+      }
+    },
+    {
+      "id": "016f5e66-e800-7000-8000-000000000009",
+      "from": "016f5e66-e800-7000-8000-000000000001",
+      "to": "016f5e66-e800-7000-8000-000000000005",
+      "relation": "follows",
+      "directed": true,
+      "confidence": 0.6,
+      "provenance": {
+        "source_id": "public_web",
+        "source_url": "https://example.test/subject",
+        "source_authority": 50,
+        "captured_at": "2020-01-02T00:00:00Z",
+        "method": "public_web_fetch",
+        "extractor": {
+          "name": "testkit",
+          "version": 1
+        },
+        "confidence": 1.0
+      }
+    }
+  ],
+  "stopped": {
+    "kind": "PolicyGated",
+    "rail": "associate_expansion",
+    "profile": "compliant",
+    "detail": "associate expansion gated under the Compliant profile"
+  }
+}

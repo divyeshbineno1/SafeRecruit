@@ -7,6 +7,7 @@ CREATE TABLE scan (
     tenant_id       uuid        NOT NULL,
     id              uuid        NOT NULL,
     name            text        NOT NULL,
+    root_person_id  uuid        NOT NULL,   -- the candidate node the frontier seeded from (GET /graph root)
     depth           integer     NOT NULL,
     sources         text[]      NOT NULL,
     status          text        NOT NULL CHECK (status IN ('running', 'stopped')),

@@ -5,7 +5,7 @@
 //! explicit empty page, never a silent wrap), and set_stopped-on-missing -> NotFound.
 
 use application::{ListScansQuery, RepoError, ScanRecord, ScanRepo, ScanStatus};
-use domain::{Depth, ScanId, ScanStopReason, SourceId, TenantId, Timestamp};
+use domain::{Depth, PersonId, ScanId, ScanStopReason, SourceId, TenantId, Timestamp};
 use time::macros::datetime;
 use uuid::Uuid;
 
@@ -28,6 +28,7 @@ fn record(id: ScanId, t: TenantId, day: u8) -> ScanRecord {
         id,
         tenant: t,
         name: "Ada Lovelace".to_string(),
+        root: PersonId(Uuid::from_u128(id.0.as_u128() ^ 0xF00D)),
         depth: Depth(1),
         sources: vec![SourceId::new("public_web").expect("source")],
         status: ScanStatus::Running,
@@ -54,6 +55,7 @@ pub async fn scan_repo_contract(repo: &dyn ScanRepo) {
     let got = repo.get(t, s1).await.expect("get").expect("s1 exists");
     assert_eq!(got.status, ScanStatus::Running);
     assert_eq!(got.name, "Ada Lovelace");
+    assert_eq!(got.root, record(s1, t, 1).root, "root person round-trips");
     assert_eq!(got.depth, Depth(1));
     assert_eq!(got.sources, vec![SourceId::new("public_web").unwrap()]);
     assert!(got.stopped_reason.is_none(), "running -> no reason");

@@ -471,6 +471,42 @@ impl PersonGraphRepo for PostgresPersonGraphRepo {
         Ok(out)
     }
 
+    async fn edges_among(
+        &self,
+        tenant: TenantId,
+        nodes: &[PersonId],
+    ) -> Result<Vec<Edge>, RepoError> {
+        let ids: Vec<Uuid> = nodes.iter().map(|p| p.0).collect();
+        let mut tx = self.pool.begin().await.map_err(map_sqlx)?;
+        set_tenant(&mut tx, tenant).await?;
+        // Current-golden non-same_as edges whose BOTH canonical endpoints are in `nodes`.
+        let rows: Vec<mapping::EdgeRow> = sqlx::query_as(
+            "SELECT a.assertion_id, a.tenant_id, \
+                    canonical_person($1, a.edge_src) AS csrc, canonical_person($1, a.edge_dst) AS cdst, \
+                    a.relation, a.directed, a.confidence, a.prov_confidence, a.method, a.extractor, \
+                    a.extractor_version, a.valid_from, NULLIF(a.valid_to, 'infinity'::timestamptz) AS valid_to, \
+                    s.source_kind, s.origin_url, s.authority, s.captured_at \
+             FROM assertion a JOIN source s ON a.source_id = s.source_id \
+             WHERE a.tenant_id = $1 AND a.subject_kind = 'edge' AND a.relation <> 'same_as' \
+               AND a.tx_to = 'infinity' AND a.is_current \
+               AND canonical_person($1, a.edge_src) = ANY($2) \
+               AND canonical_person($1, a.edge_dst) = ANY($2)",
+        )
+        .bind(tenant.0)
+        .bind(&ids)
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(map_sqlx)?;
+        tx.commit().await.map_err(map_sqlx)?;
+
+        let mut edges = rows
+            .into_iter()
+            .map(mapping::EdgeRow::into_edge)
+            .collect::<Result<Vec<_>, _>>()?;
+        edges.sort_by_key(|e| e.id.0);
+        Ok(edges)
+    }
+
     async fn golden(
         &self,
         tenant: TenantId,

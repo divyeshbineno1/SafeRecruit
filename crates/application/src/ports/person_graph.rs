@@ -116,6 +116,15 @@ pub trait PersonGraphRepo: Send + Sync {
         node: PersonId,
     ) -> Result<Vec<Neighbor>, RepoError>;
 
+    /// The current-golden edges whose BOTH (canonical) endpoints are in `nodes` — the full edges
+    /// (relation + provenance + confidence) the graph contract renders. Endpoints are rewritten to
+    /// their canonical ids. Deterministically ordered by edge id.
+    async fn edges_among(
+        &self,
+        tenant: TenantId,
+        nodes: &[PersonId],
+    ) -> Result<Vec<Edge>, RepoError>;
+
     /// Current golden values for a subject (resolved across its canonical component).
     async fn golden(
         &self,

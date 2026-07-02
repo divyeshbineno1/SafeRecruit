@@ -4,7 +4,7 @@
 //! 404-by-existence. `ping` is a cheap liveness probe for `/healthz`.
 
 use async_trait::async_trait;
-use domain::{Depth, ScanId, ScanStopReason, SourceId, TenantId, Timestamp};
+use domain::{Depth, PersonId, ScanId, ScanStopReason, SourceId, TenantId, Timestamp};
 
 use crate::error::RepoError;
 use crate::ports::event_bus::Seq;
@@ -28,6 +28,8 @@ pub struct ScanRecord {
     pub tenant: TenantId,
     /// The queried name.
     pub name: String,
+    /// The candidate node the frontier seeded from (the `GET /graph` root).
+    pub root: PersonId,
     /// The configured max depth.
     pub depth: Depth,
     /// The requested sources.

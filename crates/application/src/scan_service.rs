@@ -24,6 +24,7 @@ use domain::{
 };
 
 use crate::actor::Actor;
+use crate::contract::graph::{GraphContract, GraphView, GraphViewNode, render_graph_contract};
 use crate::error::RepoError;
 use crate::policy::PolicyGate;
 use crate::policy::profile::Decision;
@@ -74,6 +75,22 @@ pub enum ScanError {
     /// The pure frontier rejected a transition (a programming/orchestration error, never silent).
     #[error("frontier error: {0}")]
     Frontier(String),
+    /// The scan (or a subject within it) was not found (→ 404).
+    #[error("scan not found")]
+    NotFound,
+}
+
+impl ScanError {
+    /// A stable, non-PII error code for the terminal `ScanStopped{Error}` on the failure path.
+    fn code(&self) -> &'static str {
+        match self {
+            ScanError::Invalid(_) => "invalid_request",
+            ScanError::Repo(_) => "repo_error",
+            ScanError::Events(_) => "event_bus_error",
+            ScanError::Frontier(_) => "frontier_error",
+            ScanError::NotFound => "not_found",
+        }
+    }
 }
 
 /// The scan orchestration use-case.
@@ -139,6 +156,7 @@ impl ScanService {
                 id: scan_id,
                 tenant: cmd.tenant,
                 name: cmd.name.clone(),
+                root: cmd.root,
                 depth: cmd.depth,
                 sources: cmd.sources.clone(),
                 status: ScanStatus::Running,
@@ -152,9 +170,51 @@ impl ScanService {
 
     /// Phase two: drive the frontier, publishing `ScanStarted` -> per-node
     /// `NodeExpanded`/`PersonResolved`/`ReportReady` -> exactly one terminal `ScanStopped`, then
-    /// persist the terminal reason + snapshot watermark. Events are published ONLY from this single
-    /// loop in deterministic frontier order.
+    /// persist the terminal reason + snapshot watermark. On ANY orchestration failure the stream is
+    /// STILL closed with an explicit `ScanStopped{Error}` and the record flipped stopped — a mid-scan
+    /// failure is never a silent stop / stuck-Running row.
     pub async fn run(&self, scan_id: ScanId, cmd: &ScanCommand) -> Result<ScanOutcome, ScanError> {
+        match self.orchestrate(scan_id, cmd).await {
+            Ok((outcome, reason, stopped_seq)) => {
+                self.scans
+                    .set_stopped(cmd.tenant, scan_id, &reason, stopped_seq)
+                    .await?;
+                Ok(outcome)
+            }
+            Err(e) => {
+                // Never a silent stop: emit an explicit terminal + persist it (best-effort — the
+                // original error is what we return).
+                let reason = ScanStopReason::Error {
+                    code: e.code().to_string(),
+                };
+                let seq = self
+                    .events
+                    .publish(ScanEvent::ScanStopped {
+                        scan_id,
+                        reason: reason.clone(),
+                        expanded_count: 0,
+                        depth_reached: Depth(0),
+                        occurred_at: self.now(),
+                    })
+                    .await
+                    .unwrap_or(0);
+                let _ = self
+                    .scans
+                    .set_stopped(cmd.tenant, scan_id, &reason, seq)
+                    .await;
+                Err(e)
+            }
+        }
+    }
+
+    /// The orchestration body: publishes the stream through the SUCCESS terminal and returns the
+    /// outcome + terminal reason + terminal seq (without persisting — `run` owns `set_stopped` so the
+    /// success and error paths persist exactly once).
+    async fn orchestrate(
+        &self,
+        scan_id: ScanId,
+        cmd: &ScanCommand,
+    ) -> Result<(ScanOutcome, ScanStopReason, Seq), ScanError> {
         let tenant = cmd.tenant;
         let profile = self.policy.profile();
 
@@ -295,10 +355,61 @@ impl ScanService {
             })
             .await?;
 
-        self.scans
-            .set_stopped(tenant, scan_id, &reason, stopped_seq)
+        Ok((outcome, reason, stopped_seq))
+    }
+
+    /// Hydrate the scan graph into the byte-stable wire contract (shared by GET /graph and the CLI —
+    /// the parity mechanism). A node's scan-`boundary` = it was drawn but NOT expanded == no persisted
+    /// report (`ReportRepo::exists`), so boundary derives from the same green-ring signal. Appends a
+    /// `view` audit entry (recording seam). `None` scan (incl. cross-tenant) -> `NotFound` -> 404.
+    pub async fn graph(
+        &self,
+        tenant: TenantId,
+        scan_id: ScanId,
+        actor: &Actor,
+    ) -> Result<GraphContract, ScanError> {
+        let rec = self
+            .scans
+            .get(tenant, scan_id)
+            .await?
+            .ok_or(ScanError::NotFound)?;
+        let profile = self.policy.profile();
+        self.audit(tenant, actor, SubjectRef::Person(rec.root), profile)
             .await?;
-        Ok(outcome)
+
+        let root = self.graph.canonical(tenant, rec.root).await?;
+        let neighborhood = self.graph.neighbors(tenant, root, rec.depth).await?;
+        let node_ids: Vec<PersonId> = neighborhood.nodes.iter().map(|n| n.person).collect();
+        let edges = self.graph.edges_among(tenant, &node_ids).await?;
+
+        let mut nodes = Vec::with_capacity(neighborhood.nodes.len());
+        for n in &neighborhood.nodes {
+            let golden = self
+                .graph
+                .golden(tenant, SubjectRef::Person(n.person))
+                .await?;
+            let display = golden_display(&golden);
+            let report = self.reports.latest_ref(tenant, scan_id, n.person).await?;
+            nodes.push(GraphViewNode {
+                person_id: n.person,
+                canonical_id: n.person,
+                depth: n.depth,
+                // scan-boundary = drawn-but-unexpanded = no persisted report for this scan.
+                boundary: report.is_none(),
+                display,
+                golden,
+                report,
+            });
+        }
+
+        let view = GraphView {
+            scan_id,
+            root,
+            stopped: rec.stopped_reason,
+            nodes,
+            edges,
+        };
+        Ok(render_graph_contract(&view))
     }
 
     async fn publish(&self, ev: ScanEvent) -> Result<Seq, ScanError> {

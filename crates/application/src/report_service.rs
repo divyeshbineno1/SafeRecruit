@@ -84,4 +84,22 @@ impl ReportService {
             .await?;
         Ok(ReportRef { report_id, version })
     }
+
+    /// The latest persisted report ref for `(scan, person)`, if any (the green-ring signal used by
+    /// the graph renderer). `None` == not materialized == a boundary node.
+    pub async fn latest_ref(
+        &self,
+        tenant: TenantId,
+        scan: ScanId,
+        person: PersonId,
+    ) -> Result<Option<ReportRef>, RepoError> {
+        Ok(self
+            .reports
+            .latest(tenant, scan, person)
+            .await?
+            .map(|r| ReportRef {
+                report_id: r.report_id,
+                version: r.version,
+            }))
+    }
 }

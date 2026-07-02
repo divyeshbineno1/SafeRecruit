@@ -422,6 +422,38 @@ impl PersonGraphRepo for InMemoryPersonGraphRepo {
         Ok(out)
     }
 
+    async fn edges_among(
+        &self,
+        tenant: TenantId,
+        nodes: &[PersonId],
+    ) -> Result<Vec<Edge>, RepoError> {
+        let set: BTreeSet<PersonId> = nodes.iter().copied().collect();
+        let ledger = self.ledger.lock().expect("ledger");
+        let cmap = canonicalize(&Self::same_as_rows(&ledger, tenant));
+        let canon = |p: PersonId| cmap.get(&p).copied().unwrap_or(p);
+        let mut edges: Vec<Edge> = ledger
+            .iter()
+            .filter(|r| r.tenant == tenant && r.tx_to.is_none() && r.is_current)
+            .filter_map(|r| match &r.fact {
+                Fact::Edge { edge, .. } if !matches!(edge.relation, Relation::SameAs) => {
+                    let (cs, cd) = (canon(edge.src), canon(edge.dst));
+                    if set.contains(&cs) && set.contains(&cd) {
+                        // Rewrite endpoints to canonical ids for a canonical-resolved render.
+                        let mut e = edge.clone();
+                        e.src = cs;
+                        e.dst = cd;
+                        Some(e)
+                    } else {
+                        None
+                    }
+                }
+                _ => None,
+            })
+            .collect();
+        edges.sort_by_key(|e| e.id.0);
+        Ok(edges)
+    }
+
     async fn golden(
         &self,
         tenant: TenantId,

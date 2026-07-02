@@ -6,12 +6,47 @@
 
 mod scan_common;
 
-use application::ReportRepo;
-use domain::{PolicyProfile, ScanEvent, ScanOutcome, ScanStopReason, StoppedReason};
+use std::sync::Arc;
+
+use application::{
+    Actor, PersonGraphRepo, ProfileGate, RepoError, ReportRepo, ReportVersion, ScanCommand,
+    ScanError, ScanRepo, ScanService,
+};
+use async_trait::async_trait;
+use domain::{
+    Clock, Depth, IdGenerator, PersonId, PolicyProfile, ScanBudget, ScanEvent, ScanId, ScanOutcome,
+    ScanStopReason, SourceId, StoppedReason, TenantId,
+};
 use scan_common::harness;
+use testkit::{
+    AdaFixture, InMemoryAccessLog, InMemoryPersonGraphRepo, InMemoryScanRepo, RecordingEventBus,
+    SeqIdGenerator, TestClock, sample_provenance,
+};
+use time::macros::datetime;
 
 fn count(events: &[ScanEvent], f: impl Fn(&ScanEvent) -> bool) -> usize {
     events.iter().filter(|e| f(e)).count()
+}
+
+/// A ReportRepo whose `put` always fails — to prove the run() error-terminal seam.
+struct FailingReportRepo;
+
+#[async_trait]
+impl ReportRepo for FailingReportRepo {
+    async fn put(&self, _r: &ReportVersion) -> Result<(), RepoError> {
+        Err(RepoError::Unavailable("boom".to_string()))
+    }
+    async fn latest(
+        &self,
+        _t: TenantId,
+        _s: ScanId,
+        _p: PersonId,
+    ) -> Result<Option<ReportVersion>, RepoError> {
+        Ok(None)
+    }
+    async fn exists(&self, _t: TenantId, _s: ScanId, _p: PersonId) -> Result<bool, RepoError> {
+        Ok(false)
+    }
 }
 
 #[tokio::test]
@@ -174,10 +209,74 @@ async fn compliant_gates_expansion_with_an_explicit_non_silent_stop() {
     );
 }
 
+#[tokio::test]
+async fn run_emits_an_error_terminal_when_orchestration_fails() {
+    // A mid-scan failure (report persistence blows up) must STILL close the stream with an explicit
+    // ScanStopped{Error} and flip the record stopped — never a silent stop / stuck-Running row.
+    let clock: Arc<dyn Clock> = Arc::new(TestClock::fixed(datetime!(2020-01-01 00:00:00 UTC)));
+    let repo_ids: Arc<dyn IdGenerator> =
+        Arc::new(SeqIdGenerator::starting_at(1_700_000_000_000, 0));
+    let svc_ids: Arc<dyn IdGenerator> = Arc::new(SeqIdGenerator::starting_at(1_600_000_000_000, 0));
+    let graph = Arc::new(InMemoryPersonGraphRepo::new(clock.clone(), repo_ids));
+    let fixture = AdaFixture::build();
+    graph
+        .upsert_person(fixture.tenant, &fixture.ada, &sample_provenance())
+        .await
+        .unwrap();
+
+    let bus = Arc::new(RecordingEventBus::new());
+    let scans = Arc::new(InMemoryScanRepo::new());
+    let svc = ScanService::new(
+        graph,
+        scans.clone(),
+        Arc::new(FailingReportRepo),
+        bus.clone(),
+        Arc::new(ProfileGate::dev()),
+        Arc::new(InMemoryAccessLog::new()),
+        clock,
+        svc_ids,
+    );
+    let cmd = ScanCommand {
+        tenant: fixture.tenant,
+        root: fixture.ada_id(),
+        name: "Ada".to_string(),
+        depth: Depth(0),
+        budget: ScanBudget(10),
+        sources: vec![SourceId::new("public_web").unwrap()],
+        actor: Actor::new("recruiter"),
+    };
+    let scan_id = svc.start(&cmd).await.unwrap();
+    let err = svc.run(scan_id, &cmd).await.unwrap_err();
+    assert!(
+        matches!(err, ScanError::Repo(_)),
+        "the original error surfaces"
+    );
+
+    let evs = bus.recorded();
+    assert!(
+        matches!(
+            evs.last(),
+            Some(ScanEvent::ScanStopped {
+                reason: ScanStopReason::Error { .. },
+                ..
+            })
+        ),
+        "the stream is closed with an explicit Error terminal, never a silent stop"
+    );
+    let rec = scans
+        .get(fixture.tenant, scan_id)
+        .await
+        .unwrap()
+        .expect("record");
+    assert!(
+        matches!(rec.stopped_reason, Some(ScanStopReason::Error { .. })),
+        "the record is flipped Stopped{{Error}}, not stuck Running"
+    );
+}
+
 // A tiny accessor kept out of the shared harness (needs ScanRepo in scope only here).
 impl scan_common::Harness {
     async fn scans_record(&self, scan_id: domain::ScanId) -> Option<application::ScanRecord> {
-        use application::ScanRepo;
         self.scans.get(self.fixture.tenant, scan_id).await.unwrap()
     }
 }

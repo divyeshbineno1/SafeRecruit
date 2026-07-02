@@ -2,7 +2,7 @@
 
 use application::RepoError;
 use domain::{
-    AssertionId, CaptureMethod, Confidence, Datum, DatumId, DatumValue, Edge, Extractor,
+    AssertionId, CaptureMethod, Confidence, Datum, DatumId, DatumValue, Edge, EdgeId, Extractor,
     ExtractorVersion, Field, PersonId, Polarity, Provenance, Relation, SourceAuthority, SourceId,
     SourceUrl, SubjectRef, TenantId, Timestamp, ValidInterval,
 };
@@ -125,6 +125,81 @@ pub(crate) fn relation_str(r: &Relation) -> String {
         .ok()
         .and_then(|v| v.as_str().map(str::to_string))
         .unwrap_or_else(|| "other".to_string())
+}
+
+pub(crate) fn relation_from(s: &str) -> Relation {
+    match s {
+        "tagged" => Relation::Tagged,
+        "mentioned" => Relation::Mentioned,
+        "appears_with" => Relation::AppearsWith,
+        "follows" => Relation::Follows,
+        "employs" => Relation::Employs,
+        "studied_with" => Relation::StudiedWith,
+        "same_as" => Relation::SameAs,
+        other => Relation::Other(other.into()),
+    }
+}
+
+/// A row of an `edge` assertion JOINed to its `source`, with canonical-resolved endpoints, sufficient
+/// to rebuild a domain `Edge` for the graph contract.
+#[derive(sqlx::FromRow)]
+pub(crate) struct EdgeRow {
+    pub assertion_id: Uuid,
+    pub tenant_id: Uuid,
+    pub csrc: Uuid,
+    pub cdst: Uuid,
+    pub relation: String,
+    pub directed: bool,
+    pub confidence: f64,
+    pub prov_confidence: f64,
+    pub method: String,
+    pub extractor: String,
+    pub extractor_version: String,
+    pub valid_from: OffsetDateTime,
+    pub valid_to: Option<OffsetDateTime>,
+    pub source_kind: String,
+    pub origin_url: Option<String>,
+    pub authority: i16,
+    pub captured_at: OffsetDateTime,
+}
+
+impl EdgeRow {
+    /// Reconstruct the domain `Edge` (endpoints already canonical; provenance from the joined source).
+    pub(crate) fn into_edge(self) -> Result<Edge, RepoError> {
+        let provenance = Provenance {
+            source_id: SourceId::new(&self.source_kind)
+                .map_err(|e| RepoError::Mapping(e.to_string()))?,
+            source_url: SourceUrl::new(self.origin_url.as_deref().unwrap_or("about:blank"))
+                .map_err(|e| RepoError::Mapping(e.to_string()))?,
+            source_authority: SourceAuthority(self.authority.max(0) as u8),
+            captured_at: Timestamp::new(self.captured_at),
+            method: capture_method_from(&self.method),
+            extractor: Extractor {
+                name: self.extractor,
+                version: ExtractorVersion(self.extractor_version.parse().unwrap_or(0)),
+            },
+            confidence: Confidence::clamp(self.prov_confidence),
+            raw_sha256: None,
+            final_url: None,
+            http_status: None,
+            content_type: None,
+        };
+        Ok(Edge {
+            id: EdgeId(self.assertion_id),
+            tenant: TenantId(self.tenant_id),
+            src: PersonId(self.csrc),
+            dst: PersonId(self.cdst),
+            relation: relation_from(&self.relation),
+            directed: self.directed,
+            confidence: Confidence::clamp(self.confidence),
+            provenance,
+            source_span: None,
+            valid_time: ValidInterval {
+                from: Timestamp::new(self.valid_from),
+                to: self.valid_to.map(Timestamp::new),
+            },
+        })
+    }
 }
 
 /// A row of `assertion` JOINed to its `source`, sufficient to rebuild a domain `Datum`.

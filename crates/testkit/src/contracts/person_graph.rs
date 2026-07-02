@@ -305,6 +305,36 @@ pub async fn person_graph_contract(repo: &dyn PersonGraphRepo) {
         "parallel edges are returned in a deterministic total order (via asc), plan-independent"
     );
 
+    // --- edges_among: FULL current-golden edges whose BOTH endpoints are in the node set ---
+    let among = repo
+        .edges_among(t, &[ada, assoc])
+        .await
+        .expect("edges_among");
+    let ada_edge = among
+        .iter()
+        .find(|e| e.id == EdgeId(Uuid::from_u128(0x300)))
+        .expect("the ada-assoc edge is returned");
+    assert_eq!(ada_edge.src, ada);
+    assert_eq!(ada_edge.dst, assoc);
+    assert_eq!(
+        ada_edge.relation,
+        Relation::Tagged,
+        "full relation reconstructed"
+    );
+    assert_eq!(
+        ada_edge.provenance.source_id.as_str(),
+        "public_web",
+        "provenance seam reconstructed on the edge"
+    );
+    assert!(
+        repo.edges_among(t, &[ada])
+            .await
+            .unwrap()
+            .iter()
+            .all(|e| e.id != EdgeId(Uuid::from_u128(0x300))),
+        "an edge is excluded when an endpoint is outside the node set"
+    );
+
     // --- diamond: min-depth dedupe + boundary flag. r->a->c and r->b->c (directed). ---
     let (r, na, nb, nc) = (pid(0x420), pid(0x421), pid(0x422), pid(0x423));
     repo.add_edge(t, &edge_fn(0x430, t, r, na, Relation::Tagged, true))
