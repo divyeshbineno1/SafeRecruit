@@ -33,6 +33,9 @@ application = { path = "crates/application" }
 testkit = { path = "crates/testkit" }
 out-rawstore = { path = "crates/adapters/out-rawstore" }
 out-connectors = { path = "crates/adapters/out-connectors" }
+out-persistence = { path = "crates/adapters/out-persistence" }
+out-search = { path = "crates/adapters/out-search" }
+out-llm = { path = "crates/adapters/out-llm" }
 
 # --- domain allowlist (the ONLY normal deps the pure domain may carry)
 serde = { version = "1", features = ["derive"] }

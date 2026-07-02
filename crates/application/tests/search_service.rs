@@ -293,3 +293,65 @@ async fn reindex_is_idempotent_and_skips_reembed_on_unchanged_golden() {
         .unwrap();
     assert_eq!(cand, vec![person(1)]);
 }
+
+#[tokio::test]
+async fn compliant_drops_a_fully_redacted_facet_kind_from_counts() {
+    // A person whose ONLY skill facet is flagged (employer is not). Under Enforce the skill kind
+    // becomes fully redacted and must be ABSENT from facet_counts (never a present-but-empty
+    // `{skill:{}}`, which would itself confirm "a skill existed and was withheld"). dev keeps it.
+    let index = Arc::new(InMemorySearchIndex::new());
+    index
+        .upsert_document(&doc(
+            person(7),
+            "P",
+            "body",
+            vec![
+                facet(FacetKind::Employer, "Acme", false),
+                facet(FacetKind::Skill, "religion studies", true),
+            ],
+        ))
+        .await
+        .unwrap();
+    let q = SearchQuery {
+        tenant_id: tenant(),
+        text: None,
+        semantic: None,
+        facets: FacetFilter {
+            employer: vec![domain::normalize_facet("Acme")],
+            ..Default::default()
+        },
+        mode: SearchMode::Facet,
+        limit: Limit::new(50).unwrap(),
+    };
+
+    let compliant = service(
+        index.clone(),
+        Arc::new(FakeEmbedder::new()),
+        ProfileGate::compliant(),
+        Arc::new(InMemoryAccessLog::new()),
+    );
+    let res = compliant.search(&Actor::new("r"), q.clone()).await.unwrap();
+    assert!(
+        !res.facet_counts.contains_key(&FacetKind::Skill),
+        "fully-redacted skill kind is absent, not present-but-empty: {:?}",
+        res.facet_counts
+    );
+    assert!(
+        res.facet_counts.contains_key(&FacetKind::Employer),
+        "the unflagged employer kind still reports counts"
+    );
+
+    let dev = service(
+        index,
+        Arc::new(FakeEmbedder::new()),
+        ProfileGate::dev(),
+        Arc::new(InMemoryAccessLog::new()),
+    );
+    let res = dev.search(&Actor::new("r"), q).await.unwrap();
+    assert!(
+        res.facet_counts
+            .get(&FacetKind::Skill)
+            .is_some_and(|m| !m.is_empty()),
+        "dev keeps the flagged skill in the drill-down"
+    );
+}

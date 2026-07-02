@@ -16,6 +16,9 @@ domain = { workspace = true }
 # Composition root: the CLI wires the concrete outbound adapters once.
 out-connectors = { workspace = true }
 out-rawstore = { workspace = true }
+out-persistence = { workspace = true }
+out-search = { workspace = true }
+out-llm = { workspace = true }
 clap = { workspace = true }
 anyhow = { workspace = true }
 tokio = { workspace = true }

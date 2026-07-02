@@ -1,0 +1,136 @@
+---
+source: crates/application/tests/search_golden.rs
+expression: res
+---
+{
+  "hits": [
+    {
+      "canonical_person_id": "00000000-0000-0000-0000-000000000001",
+      "display": "Ada Lovelace",
+      "matched_facets": {
+        "employer": [
+          "acme corp"
+        ],
+        "skill": [
+          "mathematics",
+          "religion studies"
+        ]
+      },
+      "matched_facet_displays": {
+        "employer": [
+          "Acme Corp"
+        ],
+        "skill": [
+          "mathematics",
+          "religion studies"
+        ]
+      },
+      "lexical_rank": null,
+      "vector_rank": null,
+      "fused_rank": 1,
+      "provenance": [
+        {
+          "source_id": "public_web",
+          "source_url": "https://example.test/subject",
+          "source_authority": 50,
+          "captured_at": "2020-01-02T00:00:00Z",
+          "method": "public_web_fetch",
+          "extractor": {
+            "name": "testkit",
+            "version": 1
+          },
+          "confidence": 0.95
+        },
+        {
+          "source_id": "public_web",
+          "source_url": "https://example.test/subject",
+          "source_authority": 50,
+          "captured_at": "2020-01-02T00:00:00Z",
+          "method": "public_web_fetch",
+          "extractor": {
+            "name": "testkit",
+            "version": 1
+          },
+          "confidence": 0.95
+        },
+        {
+          "source_id": "public_web",
+          "source_url": "https://example.test/subject",
+          "source_authority": 50,
+          "captured_at": "2020-01-02T00:00:00Z",
+          "method": "public_web_fetch",
+          "extractor": {
+            "name": "testkit",
+            "version": 1
+          },
+          "confidence": 0.95
+        }
+      ],
+      "confidence": 0.95
+    },
+    {
+      "canonical_person_id": "00000000-0000-0000-0000-000000000002",
+      "display": "Bob Builder",
+      "matched_facets": {
+        "employer": [
+          "acme corp"
+        ],
+        "skill": [
+          "engineering"
+        ]
+      },
+      "matched_facet_displays": {
+        "employer": [
+          "Acme Corp"
+        ],
+        "skill": [
+          "engineering"
+        ]
+      },
+      "lexical_rank": null,
+      "vector_rank": null,
+      "fused_rank": 2,
+      "provenance": [
+        {
+          "source_id": "public_web",
+          "source_url": "https://example.test/subject",
+          "source_authority": 50,
+          "captured_at": "2020-01-02T00:00:00Z",
+          "method": "public_web_fetch",
+          "extractor": {
+            "name": "testkit",
+            "version": 1
+          },
+          "confidence": 0.85
+        },
+        {
+          "source_id": "public_web",
+          "source_url": "https://example.test/subject",
+          "source_authority": 50,
+          "captured_at": "2020-01-02T00:00:00Z",
+          "method": "public_web_fetch",
+          "extractor": {
+            "name": "testkit",
+            "version": 1
+          },
+          "confidence": 0.85
+        }
+      ],
+      "confidence": 0.85
+    }
+  ],
+  "facet_counts": {
+    "employer": {
+      "acme corp": 2
+    },
+    "skill": {
+      "engineering": 1,
+      "mathematics": 1,
+      "religion studies": 1
+    }
+  },
+  "degraded": null,
+  "limit": 50,
+  "returned": 2,
+  "truncated": false
+}

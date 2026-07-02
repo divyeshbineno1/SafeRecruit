@@ -7,18 +7,22 @@ use std::process::ExitCode;
 use std::sync::Arc;
 
 use application::{
-    AppConfig, BootContext, DataClassification, PolicyGate, ProfileGate, RawStore, SourceConnector,
-    load_config,
+    AccessLog, Actor, AppConfig, BootContext, DataClassification, Embedder, PolicyGate,
+    ProfileGate, RawStore, SearchIndex, SearchService, SourceConnector, load_config,
     platform::{SeededRng, SystemClock, UuidV7IdGenerator},
     run_scan,
 };
 use clap::{Parser, Subcommand};
 use domain::{
-    Clock, DorkSpec, FetchContext, Hints, IdGenerator, PersonName, PolicyProfile, Rng, ScanId,
-    SearchQuery, TenantId,
+    Clock, DorkSpec, EfSearch, FacetFilter, FetchContext, Hints, IdGenerator, Limit, PersonName,
+    PolicyProfile, QueryText, Rng, RrfK, ScanId, SearchMode, SearchQuery, TenantId,
+    normalize_facet,
 };
 use out_connectors::{AcquisitionConfig, PublicWebConnector};
+use out_llm::{AzureEmbedder, EmbedderConfig, EntraTokenCache, StaticCredentialProvider};
+use out_persistence::{PostgresAccessLog, connect};
 use out_rawstore::FsRawStore;
+use out_search::PostgresFtsIndex;
 
 #[derive(Parser)]
 #[command(name = "saferecruit", version, about = "SafeRecruit CLI")]
@@ -48,6 +52,36 @@ enum Command {
         /// Max candidates to fetch.
         #[arg(long, default_value_t = 5)]
         max_candidates: usize,
+    },
+    /// Tenant-scoped hybrid search over golden datums; prints a deterministic JSON result.
+    Search {
+        /// The owning tenant id (a UUID). `--workspace`-to-tenant resolution is P6.
+        #[arg(long)]
+        tenant: String,
+        /// Optional lexical keywords.
+        #[arg(long)]
+        q: Option<String>,
+        /// Employer facet(s) (repeatable and/or comma-separated); normalized before matching.
+        #[arg(long)]
+        employer: Vec<String>,
+        /// University facet(s).
+        #[arg(long)]
+        university: Vec<String>,
+        /// Skill facet(s).
+        #[arg(long)]
+        skill: Vec<String>,
+        /// Ranker: `facet` | `lexical` | `hybrid`.
+        #[arg(long, default_value = "facet")]
+        mode: String,
+        /// Result limit (1..=200).
+        #[arg(long, default_value_t = 50)]
+        limit: u16,
+        /// The acting recruiter (recorded in the audit log).
+        #[arg(long, default_value = "cli")]
+        actor: String,
+        /// Output format (`json`).
+        #[arg(long, default_value = "json")]
+        format: String,
     },
 }
 
@@ -81,7 +115,149 @@ fn main() -> ExitCode {
                 ExitCode::FAILURE
             }
         },
+        Command::Search {
+            tenant,
+            q,
+            employer,
+            university,
+            skill,
+            mode,
+            limit,
+            actor,
+            format: _,
+        } => {
+            let args = SearchArgs {
+                tenant: &tenant,
+                q: q.as_deref(),
+                employer: &employer,
+                university: &university,
+                skill: &skill,
+                mode: &mode,
+                limit,
+                actor: &actor,
+            };
+            match search_blocking(&args) {
+                Ok(json) => {
+                    println!("{json}");
+                    ExitCode::SUCCESS
+                }
+                Err(e) => {
+                    eprintln!("error: {e}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
     }
+}
+
+/// The parsed `search` inputs, grouped so the composition fn takes a single argument.
+struct SearchArgs<'a> {
+    tenant: &'a str,
+    q: Option<&'a str>,
+    employer: &'a [String],
+    university: &'a [String],
+    skill: &'a [String],
+    mode: &'a str,
+    limit: u16,
+    actor: &'a str,
+}
+
+fn search_blocking(args: &SearchArgs) -> anyhow::Result<String> {
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?;
+    rt.block_on(do_search(args))
+}
+
+/// Wire the Postgres hybrid index + embedder + audit log behind `SearchService`, run the query, and
+/// serialize the deterministic result. Facet/Lexical never touch the embedder; Hybrid uses it (and
+/// degrades to lexical if the embedder is unavailable).
+async fn do_search(args: &SearchArgs<'_>) -> anyhow::Result<String> {
+    let cfg: AppConfig = load_config()?;
+    let gate = ProfileGate::from_profile(cfg.policy_profile);
+    // Same hard fail-fast as `doctor`/`scan` before wiring any adapter.
+    gate.boot_guard(&BootContext::from_config(&cfg)?)?;
+
+    let tenant_id = TenantId(uuid::Uuid::parse_str(args.tenant)?);
+    let db_url =
+        std::env::var("DATABASE_URL").map_err(|_| anyhow::anyhow!("DATABASE_URL is not set"))?;
+    let pool = connect(&db_url, cfg.policy_profile).await?;
+
+    let clock: Arc<dyn Clock> = Arc::new(SystemClock);
+    let ids: Arc<dyn IdGenerator> = Arc::new(UuidV7IdGenerator);
+    let index: Arc<dyn SearchIndex> = Arc::new(PostgresFtsIndex::new(pool.clone()));
+    let log: Arc<dyn AccessLog> = Arc::new(PostgresAccessLog::new(pool, ids));
+
+    // The embedder reuses P4's Entra cache; offline it holds a static token so Hybrid degrades to
+    // lexical (Facet/Lexical never call it). AZURE_OPENAI_ENDPOINT points it at the real resource.
+    let endpoint =
+        std::env::var("AZURE_OPENAI_ENDPOINT").unwrap_or_else(|_| "http://localhost:0".to_string());
+    let token = Arc::new(EntraTokenCache::new(
+        Arc::new(StaticCredentialProvider::default()),
+        "https://cognitiveservices.azure.com/.default",
+        clock.clone(),
+    ));
+    let embedder: Arc<dyn Embedder> = Arc::new(AzureEmbedder::new(
+        EmbedderConfig::for_endpoint(endpoint),
+        token,
+    ));
+
+    let svc = SearchService::new(
+        index,
+        embedder,
+        Arc::new(gate),
+        log,
+        clock,
+        RrfK::default(),
+        EfSearch::default(),
+    );
+
+    let mode = parse_mode(args.mode)?;
+    let text = args.q.map(QueryText::new).transpose()?;
+    let mut facets = FacetFilter::default();
+    for v in split_facets(args.employer) {
+        facets.employer.push(normalize_facet(&v));
+    }
+    for v in split_facets(args.university) {
+        facets.university.push(normalize_facet(&v));
+    }
+    for v in split_facets(args.skill) {
+        facets.skill.push(normalize_facet(&v));
+    }
+    let query = application::SearchQuery {
+        tenant_id,
+        semantic: if matches!(mode, SearchMode::Hybrid) {
+            text.clone()
+        } else {
+            None
+        },
+        text,
+        facets,
+        mode,
+        limit: Limit::new(args.limit)?,
+    };
+
+    let res = svc.search(&Actor::new(args.actor), query).await?;
+    Ok(serde_json::to_string_pretty(&res)?)
+}
+
+fn parse_mode(mode: &str) -> anyhow::Result<SearchMode> {
+    match mode {
+        "facet" => Ok(SearchMode::Facet),
+        "lexical" => Ok(SearchMode::Lexical),
+        "hybrid" => Ok(SearchMode::Hybrid),
+        other => anyhow::bail!("unknown --mode '{other}' (expected facet|lexical|hybrid)"),
+    }
+}
+
+/// Split repeated + comma-separated facet args into trimmed, non-empty values.
+fn split_facets(raw: &[String]) -> Vec<String> {
+    raw.iter()
+        .flat_map(|s| s.split(','))
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .collect()
 }
 
 /// Build a tokio runtime and drive the async acquisition slice.

@@ -9,6 +9,27 @@ license.workspace = true
 [dependencies]
 application = { workspace = true }
 domain = { workspace = true }
+sqlx = { workspace = true }
+tokio = { workspace = true }
+async-trait = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+uuid = { workspace = true }
+time = { workspace = true }
+# pgvector needs BOTH features: `halfvec` gates the HalfVector type, `sqlx` wires its Encode/Decode.
+# NB: pgvector 0.4.2 declares sqlx ">= 0.8, < 0.10", so Cargo.lock is pinned to sqlx 0.8.6
+# (`cargo update -p sqlx --precise 0.8.6`) to avoid a second sqlx-core (0.9) that would not satisfy
+# the 0.8 query builder.
+pgvector = { workspace = true, features = ["halfvec", "sqlx"] }
+
+[dev-dependencies]
+testkit = { workspace = true }
+testcontainers = { workspace = true }
+testcontainers-modules = { workspace = true, features = ["postgres"] }
+tokio = { workspace = true }
+insta = { workspace = true }
 
 [lints]
 workspace = true

@@ -210,7 +210,18 @@ impl SearchService {
             });
         }
 
-        let facet_counts = self.index.facet_counts(tenant, &lq).await?;
+        let mut facet_counts = self.index.facet_counts(tenant, &lq).await?;
+        if enforce {
+            // The drill-down must not leak a redaction-flagged facet value either (not just the
+            // per-hit display) — drop flagged values from the aggregate under Enforce.
+            for values in facet_counts.values_mut() {
+                values.retain(|v, _| !is_redaction_flagged(v.as_str()));
+            }
+            // Drop a kind whose values are ALL now redacted: a present-but-empty `{Skill: {}}` would
+            // itself confirm "a skill facet existed here and was withheld" (existence leak) and differ
+            // in shape from a kind that genuinely has no facets (absent). Absent == no such facet.
+            facet_counts.retain(|_, values| !values.is_empty());
+        }
 
         // --- audit: one 'search' entry (predicate = query fingerprint, NEVER the raw text) + any
         // per-facet 'withhold' entries. Recording seam is on in BOTH profiles. ---

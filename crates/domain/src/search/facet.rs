@@ -6,11 +6,9 @@
 use std::collections::BTreeMap;
 
 /// A facet dimension. Declaration order fixes the `Ord`/serialization order (employer < university <
-/// skill), so `facet_counts` / `matched_facets` maps iterate deterministically.
-#[derive(
-    Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, serde::Serialize, serde::Deserialize,
-)]
-#[serde(rename_all = "snake_case")]
+/// skill), so `facet_counts` / `matched_facets` maps iterate deterministically. Serializes as a plain
+/// STRING (not a unit variant) so it is usable as a JSON map key in `facet_counts`/`matched_facets`.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum FacetKind {
     /// An employer.
     Employer,
@@ -18,6 +16,26 @@ pub enum FacetKind {
     University,
     /// A skill.
     Skill,
+}
+
+impl serde::Serialize for FacetKind {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str(self.as_str())
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for FacetKind {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let s = String::deserialize(d)?;
+        match s.as_str() {
+            "employer" => Ok(FacetKind::Employer),
+            "university" => Ok(FacetKind::University),
+            "skill" => Ok(FacetKind::Skill),
+            other => Err(serde::de::Error::custom(format!(
+                "unknown facet kind: {other}"
+            ))),
+        }
+    }
 }
 
 impl FacetKind {
