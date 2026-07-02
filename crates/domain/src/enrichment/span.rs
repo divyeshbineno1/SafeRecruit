@@ -84,16 +84,18 @@ pub fn verify_span(full_text: &str, span: &SourceSpan, tol: &FuzzyTolerance) -> 
 }
 
 /// Rebase a chunk-relative span onto global `full_text` coordinates: a pure add of the chunk's byte
-/// base. Rebasing in Rust (not model-side) because LLMs are unreliable at arithmetic.
+/// base. Rebasing in Rust (not model-side) because LLMs are unreliable at arithmetic. Uses
+/// `saturating_add` so an adversarial LLM offset near `usize::MAX` cannot panic (overflow/wrap) —
+/// saturation is monotonic, so `start <= end` is preserved, and an out-of-range result is then
+/// rejected cleanly by `verify_span` (`get -> None -> NotFound`), never a crash.
 #[must_use]
 pub fn rebase_span(local: &SourceSpan, global_offset_base: usize) -> SourceSpan {
-    // start <= end is preserved by the add, so construction cannot fail.
     SourceSpan::new(
-        local.start + global_offset_base,
-        local.end + global_offset_base,
+        local.start.saturating_add(global_offset_base),
+        local.end.saturating_add(global_offset_base),
         local.quote.clone(),
     )
-    .expect("rebasing preserves start <= end")
+    .expect("saturating_add preserves start <= end")
 }
 
 fn collapse_ws(s: &str) -> String {
@@ -215,5 +217,18 @@ mod tests {
         let g = rebase_span(&local, 100);
         assert_eq!((g.start, g.end), (103, 107));
         assert_eq!(g.quote, "Love");
+    }
+
+    #[test]
+    fn rebase_saturates_on_adversarial_offset_no_panic() {
+        // An offset near usize::MAX must saturate (start <= end preserved), never panic.
+        let g = rebase_span(&span(10, usize::MAX, "x"), 5);
+        assert!(g.start <= g.end);
+        assert_eq!(g.end, usize::MAX);
+        // The out-of-range span is then rejected cleanly, not crashed.
+        assert_eq!(
+            verify_span("short", &g, &FuzzyTolerance::exact()),
+            SpanVerdict::NotFound
+        );
     }
 }

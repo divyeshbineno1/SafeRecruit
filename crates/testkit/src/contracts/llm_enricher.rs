@@ -42,9 +42,12 @@ pub async fn llm_enricher_contract(happy: &dyn LLMEnricher, failing: &dyn LLMEnr
             d.field
         );
     }
+    // A real coverage invariant (catches an adapter reporting chars_mapped > chars_total).
     assert!(
-        (0.0..=1.0).contains(&out.coverage.ratio()),
-        "coverage ratio bounded"
+        out.coverage.chars_mapped <= out.coverage.chars_total,
+        "coverage: chars_mapped ({}) must not exceed chars_total ({})",
+        out.coverage.chars_mapped,
+        out.coverage.chars_total
     );
 
     // --- drift recording seam populated ---
@@ -58,13 +61,19 @@ pub async fn llm_enricher_contract(happy: &dyn LLMEnricher, failing: &dyn LLMEnr
         .await
         .expect("pass b ok");
 
-    // --- failure: a typed error that projects to a cause (never a panic, never Ok(empty)) ---
+    // --- failure: a typed error that projects through the FULL chain (never panic, never Ok(empty)) ---
     let err = failing
         .extract_pass_a(&ctx)
         .await
         .expect_err("failing enricher must Err, not Ok(empty)");
-    assert!(
-        err.to_cause().is_some() || matches!(err, application::EnricherError::Truncated),
-        "every EnricherError projects to an UnavailableCause (or Truncated): {err:?}"
-    );
+    match err.to_cause() {
+        // A non-Truncated error must project cause -> P1 datum-level reason (the whole chain works).
+        Some(cause) => {
+            let _reason = domain::to_datum_unavailable(&cause);
+        }
+        None => assert!(
+            matches!(err, application::EnricherError::Truncated),
+            "only Truncated has no UnavailableCause; got {err:?}"
+        ),
+    }
 }

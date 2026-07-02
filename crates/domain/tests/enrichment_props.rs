@@ -62,12 +62,15 @@ proptest! {
         prop_assert_eq!(losslessness_gap(&text, &mapped, &residual), 0);
     }
 
-    // dedup is order-independent: shuffling the input yields the identical BTreeMap.
+    // dedup is order-independent: shuffling the input yields the identical BTreeMap. The stored VALUE
+    // is the SAME normalization the key is built from, so two raw values that collapse to one key
+    // carry identical values and last-write-wins cannot make the maps differ by order.
     #[test]
     fn dedup_is_order_independent(values in proptest::collection::vec("\\PC{0,8}", 0..12)) {
         let subject = SubjectKey("linkedin:ada".into());
+        let norm = |v: &str| v.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase();
         let build = |order: &[String]| -> BTreeMap<DedupKey, String> {
-            order.iter().map(|v| (dedup_key(&subject, &Field::Skill, v), v.clone())).collect()
+            order.iter().map(|v| (dedup_key(&subject, &Field::Skill, v), norm(v))).collect()
         };
         let forward = build(&values);
         let mut rev = values.clone();

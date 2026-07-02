@@ -169,14 +169,19 @@ fn casefold_ws(s: &str) -> String {
 }
 
 /// The stable cross-chunk key for an entity: normalized `(platform, handle)` when present, else the
-/// casefolded/whitespace-collapsed display — NOT the per-chunk `LocalId`.
+/// casefolded/whitespace-collapsed display — NOT the per-chunk `LocalId`. The two branches are
+/// namespace-tagged with a `\u{1}` discriminator (`h`/`d`) that a normal display cannot contain, so a
+/// display like `"linkedin:ada"` can NEVER collide with a real `(linkedin, ada)` handle — a collision
+/// here would silently merge two subjects BEFORE P1's confidence-scored identity resolution.
 #[must_use]
 pub fn subject_key(entity: &ExtractedEntity) -> SubjectKey {
     match (&entity.platform, &entity.handle) {
-        (Some(p), Some(h)) if !h.trim().is_empty() => {
-            SubjectKey(format!("{}:{}", platform_key(p), h.trim().to_lowercase()))
-        }
-        _ => SubjectKey(casefold_ws(&entity.display)),
+        (Some(p), Some(h)) if !h.trim().is_empty() => SubjectKey(format!(
+            "h\u{1}{}\u{1}{}",
+            platform_key(p),
+            h.trim().to_lowercase()
+        )),
+        _ => SubjectKey(format!("d\u{1}{}", casefold_ws(&entity.display))),
     }
 }
 
@@ -224,6 +229,18 @@ mod tests {
         let a = entity(1, "Ada  Lovelace", None, None);
         let b = entity(2, "ada lovelace", None, None);
         assert_eq!(subject_key(&a), subject_key(&b));
+    }
+
+    #[test]
+    fn subject_key_namespaces_handle_vs_display_no_collision() {
+        // A display that LOOKS like a "platform:handle" must NOT collide with the real handle.
+        let real_handle = entity(1, "Ada Lovelace", Some(Platform::LinkedIn), Some("ada"));
+        let lookalike_display = entity(2, "linkedin:ada", None, None);
+        assert_ne!(
+            subject_key(&real_handle),
+            subject_key(&lookalike_display),
+            "handle and display namespaces must be disjoint (wrong-person-merge guard)"
+        );
     }
 
     #[test]
