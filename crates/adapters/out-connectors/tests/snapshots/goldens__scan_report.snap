@@ -1,0 +1,140 @@
+---
+source: crates/adapters/out-connectors/tests/goldens.rs
+expression: report
+---
+{
+  "scan_id": "00000000-0000-0000-0000-000000000005",
+  "name": "Ada Lovelace",
+  "candidates": [
+    {
+      "display": "Ada Lovelace",
+      "platform": "linked_in",
+      "handle": null,
+      "url": "https://linkedin.com/in/ada",
+      "confidence": 0.75,
+      "provenance": {
+        "source_id": "public_web",
+        "source_url": "https://example.test/ada",
+        "source_authority": 40,
+        "captured_at": "2020-01-01T00:00:00Z",
+        "method": "public_web_fetch",
+        "extractor": {
+          "name": "structured_meta",
+          "version": 1
+        },
+        "confidence": 0.6,
+        "raw_sha256": "abababababababababababababababababababababababababababababababab",
+        "final_url": "https://example.test/ada",
+        "http_status": 200,
+        "content_type": "text/html"
+      }
+    }
+  ],
+  "captures": [
+    {
+      "final_url": "https://example.test/ada",
+      "raw_sha256": "abababababababababababababababababababababababababababababababab",
+      "datums": [
+        {
+          "id": "00000000-0000-0000-0000-0000000000d1",
+          "tenant": "00000000-0000-0000-0000-00000000000a",
+          "subject": {
+            "person": "00000000-0000-0000-0000-000000000100"
+          },
+          "field": "name",
+          "value": {
+            "text": "Ada Lovelace"
+          },
+          "polarity": "asserted",
+          "confidence": 0.6,
+          "provenance": {
+            "source_id": "public_web",
+            "source_url": "https://example.test/ada",
+            "source_authority": 40,
+            "captured_at": "2020-01-01T00:00:00Z",
+            "method": "public_web_fetch",
+            "extractor": {
+              "name": "structured_meta",
+              "version": 1
+            },
+            "confidence": 0.6,
+            "raw_sha256": "abababababababababababababababababababababababababababababababab",
+            "final_url": "https://example.test/ada",
+            "http_status": 200,
+            "content_type": "text/html"
+          },
+          "source_span": {
+            "start": 0,
+            "end": 12,
+            "quote": "Ada Lovelace"
+          },
+          "valid_time": {
+            "from": "2020-01-01T00:00:00Z",
+            "to": null
+          }
+        },
+        {
+          "id": "00000000-0000-0000-0000-0000000000d1",
+          "tenant": "00000000-0000-0000-0000-00000000000a",
+          "subject": {
+            "person": "00000000-0000-0000-0000-000000000100"
+          },
+          "field": "title",
+          "value": {
+            "text": "Mathematician"
+          },
+          "polarity": "asserted",
+          "confidence": 0.6,
+          "provenance": {
+            "source_id": "public_web",
+            "source_url": "https://example.test/ada",
+            "source_authority": 40,
+            "captured_at": "2020-01-01T00:00:00Z",
+            "method": "public_web_fetch",
+            "extractor": {
+              "name": "structured_meta",
+              "version": 1
+            },
+            "confidence": 0.6,
+            "raw_sha256": "abababababababababababababababababababababababababababababababab",
+            "final_url": "https://example.test/ada",
+            "http_status": 200,
+            "content_type": "text/html"
+          },
+          "source_span": {
+            "start": 0,
+            "end": 13,
+            "quote": "Mathematician"
+          },
+          "valid_time": {
+            "from": "2020-01-01T00:00:00Z",
+            "to": null
+          }
+        }
+      ]
+    }
+  ],
+  "unavailable": [
+    {
+      "url": "https://blocked.test/x",
+      "reason": {
+        "kind": "robots_disallowed",
+        "robots_url": "https://blocked.test/robots.txt",
+        "matched_agent": "*"
+      },
+      "provenance": {
+        "source_id": "public_web",
+        "source_url": "https://example.test/ada",
+        "source_authority": 40,
+        "captured_at": "2020-01-01T00:00:00Z",
+        "method": "public_web_fetch",
+        "extractor": {
+          "name": "structured_meta",
+          "version": 1
+        },
+        "confidence": 0.6
+      }
+    }
+  ],
+  "stopped": "completed"
+}

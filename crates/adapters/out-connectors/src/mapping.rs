@@ -56,11 +56,22 @@ pub(crate) fn subject_for(tenant: TenantId, final_url: &str) -> SubjectRef {
     )))
 }
 
-/// Build the capture `Provenance` (recording seam) with the P3 HTTP fields populated.
+/// The P1 `CaptureMethod` for a connector kind (browser renders vs a plain HTTP fetch).
+#[must_use]
+pub(crate) fn method_of(kind: SourceKind) -> CaptureMethod {
+    match kind {
+        SourceKind::PublicWeb => CaptureMethod::PublicWebFetch,
+        SourceKind::JsRender => CaptureMethod::BrowserRender,
+    }
+}
+
+/// Build the capture `Provenance` (recording seam) with the P3 HTTP fields populated. `kind` sets
+/// the stable source key + the `CaptureMethod` (public-web fetch vs browser render).
 #[allow(clippy::too_many_arguments)]
 #[must_use]
 pub(crate) fn capture_provenance(
     now: time::OffsetDateTime,
+    kind: SourceKind,
     source_url: &str,
     final_url: &str,
     status: u16,
@@ -69,12 +80,12 @@ pub(crate) fn capture_provenance(
     confidence: Confidence,
 ) -> Provenance {
     Provenance {
-        source_id: SourceKind::PublicWeb.source_id(),
+        source_id: kind.source_id(),
         source_url: SourceUrl::new(source_url)
             .unwrap_or_else(|_| SourceUrl::new("about:blank").unwrap()),
         source_authority: SourceAuthority(40),
         captured_at: Timestamp::new(now),
-        method: CaptureMethod::PublicWebFetch,
+        method: method_of(kind),
         extractor: Extractor {
             name: "structured_meta".to_string(),
             version: ExtractorVersion(1),

@@ -5,13 +5,19 @@
 //! the fake passes, over wiremock cassettes.
 
 mod acl;
+mod browser;
 mod config;
 mod connector;
 mod fetcher;
 mod mapping;
+mod pipeline;
 mod politeness;
 mod searxng;
 mod structured_meta;
 
+pub use browser::{BrowserConnector, RenderError, RenderSession, RenderedPage};
 pub use config::AcquisitionConfig;
 pub use connector::PublicWebConnector;
+
+#[cfg(feature = "js-render")]
+pub use browser::ChromiumSession;

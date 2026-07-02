@@ -1,0 +1,24 @@
+---
+source: crates/adapters/out-connectors/tests/goldens.rs
+expression: datum_unavailable
+---
+[
+  {
+    "unavailable": "source_blocked"
+  },
+  {
+    "unavailable": "rate_limited"
+  },
+  {
+    "unavailable": "timeout"
+  },
+  {
+    "unavailable": "content_filter"
+  },
+  {
+    "unavailable": "not_found"
+  },
+  {
+    "unavailable": "consent_missing"
+  }
+]

@@ -1,0 +1,20 @@
+---
+source: crates/adapters/out-connectors/tests/goldens.rs
+expression: prov(true)
+---
+{
+  "source_id": "public_web",
+  "source_url": "https://example.test/ada",
+  "source_authority": 40,
+  "captured_at": "2020-01-01T00:00:00Z",
+  "method": "public_web_fetch",
+  "extractor": {
+    "name": "structured_meta",
+    "version": 1
+  },
+  "confidence": 0.6,
+  "raw_sha256": "abababababababababababababababababababababababababababababababab",
+  "final_url": "https://example.test/ada",
+  "http_status": 200,
+  "content_type": "text/html"
+}

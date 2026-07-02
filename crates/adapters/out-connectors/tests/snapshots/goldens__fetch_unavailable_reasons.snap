@@ -1,0 +1,42 @@
+---
+source: crates/adapters/out-connectors/tests/goldens.rs
+expression: reasons
+---
+[
+  {
+    "kind": "robots_disallowed",
+    "robots_url": "https://example.test/robots.txt",
+    "matched_agent": "*"
+  },
+  {
+    "kind": "rate_limited",
+    "host": "example.test",
+    "retry_after": {
+      "secs": 2,
+      "nanos": 0
+    }
+  },
+  {
+    "kind": "http_status",
+    "status": 403
+  },
+  {
+    "kind": "timeout"
+  },
+  {
+    "kind": "empty_body"
+  },
+  {
+    "kind": "too_large",
+    "limit_bytes": 8388608,
+    "observed": null
+  },
+  {
+    "kind": "unsupported_content_type",
+    "content_type": "application/pdf"
+  },
+  {
+    "kind": "transport",
+    "detail": "connect"
+  }
+]
