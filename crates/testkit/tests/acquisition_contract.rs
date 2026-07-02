@@ -32,6 +32,13 @@ async fn fake_source_connector_passes_contract_dual_profile() {
     for politeness in [PolitenessDecision::strict(), PolitenessDecision::relaxed()] {
         let store = Arc::new(InMemoryRawStore::new());
         let conn = FakeSourceConnector::new(store.clone(), b"<html>hi</html>".to_vec(), Vec::new());
-        source_connector_contract(&conn, &*store, &ctx(politeness)).await;
+        source_connector_contract(
+            &conn,
+            &*store,
+            &ctx(politeness),
+            "https://ok.test/profile",
+            "https://blocked.test/blocked",
+        )
+        .await;
     }
 }

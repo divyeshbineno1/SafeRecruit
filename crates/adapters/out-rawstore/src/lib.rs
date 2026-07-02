@@ -1,12 +1,10 @@
-//! Outbound raw-capture store adapter (P0 stub). The capture-raw-first store (sha256 content
-//! addressing, provenance evidence, re-parse source) arrives in P3.
+//! Outbound raw-capture store adapter (P3 slice B). A filesystem, content-addressed (sha256),
+//! write-once RawStore + the byte-offset `full_text` normalization utilities. The domain never sees
+//! `std::fs`/dom_smoothie/encoding_rs; only domain value objects cross the boundary. Validated by
+//! the SAME `raw_store_contract` the in-memory reference store passes.
 
-/// The phase in which this adapter gains real infra dependencies.
-///
-/// ```
-/// assert_eq!(out_rawstore::infra_arrives_in(), "P3");
-/// ```
-#[must_use]
-pub fn infra_arrives_in() -> &'static str {
-    "P3"
-}
+mod fs_store;
+pub mod full_text;
+
+pub use fs_store::FsRawStore;
+pub use full_text::{decode, normalize, sha256};

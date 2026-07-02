@@ -9,15 +9,21 @@ use domain::{
     SearchOutcome, SearchQuery,
 };
 
-/// Exercise a connector against the same store it captures into.
+/// Exercise a connector against the same store it captures into. `ok_url` must be a target that
+/// captures; `blocked_url` must be one that is robots-disallowed (its path contains `/blocked`) —
+/// callers point these at their fixture host (wiremock for the real connector; anything for the
+/// fake, which keys off the `/blocked` substring). Run under a STRICT politeness posture so robots
+/// is enforced.
 pub async fn source_connector_contract(
     conn: &dyn SourceConnector,
     store: &dyn RawStore,
     ctx: &FetchContext,
+    ok_url: &str,
+    blocked_url: &str,
 ) {
     // --- captured path: content-addressed + recording seams populated ---
     let ok = FetchTarget {
-        url: "https://ok.test/profile".into(),
+        url: ok_url.to_string(),
         identity: None,
     };
     match conn.fetch(&ok, ctx).await.expect("fetch ok") {
@@ -41,7 +47,7 @@ pub async fn source_connector_contract(
 
     // --- unavailable path: absence != clean, provenance still populated, never a silent success ---
     let blocked = FetchTarget {
-        url: "https://blocked.test/blocked".into(),
+        url: blocked_url.to_string(),
         identity: None,
     };
     match conn.fetch(&blocked, ctx).await.expect("fetch blocked") {

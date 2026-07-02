@@ -6,9 +6,39 @@ version.workspace = true
 publish.workspace = true
 license.workspace = true
 
+# An OUTBOUND adapter — network I/O + HTML parsing live here; the domain never sees these types.
 [dependencies]
 application = { workspace = true }
 domain = { workspace = true }
+out-rawstore = { workspace = true }
+async-trait = { workspace = true }
+tokio = { workspace = true }
+reqwest = { workspace = true }
+scraper = { workspace = true }
+governor = { workspace = true }
+texting_robots = { workspace = true }
+url = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+sha2 = { workspace = true }
+mime = { workspace = true }
+uuid = { workspace = true }
+time = { workspace = true }
+# JS-render (chromiumoxide) is opt-in: expensive + anti-bot is the #1 risk, so it is feature-gated.
+chromiumoxide = { workspace = true, optional = true }
+futures = { workspace = true, optional = true }
+
+[features]
+js-render = ["dep:chromiumoxide", "dep:futures"]
+
+[dev-dependencies]
+testkit = { workspace = true }
+tokio = { workspace = true }
+wiremock = { workspace = true }
+insta = { workspace = true }
+tempfile = { workspace = true }
 
 [lints]
 workspace = true

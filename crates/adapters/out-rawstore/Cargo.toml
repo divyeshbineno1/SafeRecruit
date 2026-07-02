@@ -6,9 +6,28 @@ version.workspace = true
 publish.workspace = true
 license.workspace = true
 
+# An OUTBOUND adapter — filesystem I/O is allowed here (the domain stays pure).
 [dependencies]
 application = { workspace = true }
 domain = { workspace = true }
+async-trait = { workspace = true }
+tokio = { workspace = true }
+sha2 = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+tempfile = { workspace = true }
+dom_smoothie = { workspace = true }
+whatlang = { workspace = true }
+encoding_rs = { workspace = true }
+
+[dev-dependencies]
+testkit = { workspace = true }
+tokio = { workspace = true }
+time = { workspace = true }
+uuid = { workspace = true }
+tempfile = { workspace = true }
 
 [lints]
 workspace = true

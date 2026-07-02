@@ -31,6 +31,7 @@ license = "MIT"
 domain = { path = "crates/domain" }
 application = { path = "crates/application" }
 testkit = { path = "crates/testkit" }
+out-rawstore = { path = "crates/adapters/out-rawstore" }
 
 # --- domain allowlist (the ONLY normal deps the pure domain may carry)
 serde = { version = "1", features = ["derive"] }
@@ -76,6 +77,10 @@ lol_html = "2"
 tl = "0.7"
 governor = "0.10"
 texting_robots = "0.2"
+dom_smoothie = "0.9"
+encoding_rs = "0.8"
+whatlang = "0.16"
+mime = "0.3"
 async-openai = "0.41"
 azure_identity = "1.0"
 azure_core = "1.0"
