@@ -55,10 +55,17 @@ pub struct Extractor {
 pub struct Timestamp(#[serde(with = "time::serde::rfc3339")] OffsetDateTime);
 
 impl Timestamp {
-    /// Wrap an `OffsetDateTime` (sourced from the injected `Clock`, never `now_utc()` in the domain).
+    /// Wrap an `OffsetDateTime` (sourced from the injected `Clock`, never `now_utc()` in the domain),
+    /// TRUNCATED to microsecond resolution — the domain's canonical time precision, matching Postgres
+    /// `timestamptz` storage. The injected `Clock` may carry nanoseconds (e.g. `OffsetDateTime::now_utc`);
+    /// the domain deliberately does not, so every timestamp round-trips byte-identically through the
+    /// persistence layer and the in-memory reference stores can never diverge from the Postgres adapters
+    /// on ordering or equality (e.g. two scans minted in the same microsecond order identically).
     #[must_use]
     pub fn new(at: OffsetDateTime) -> Self {
-        Self(at)
+        let nanos = at.nanosecond();
+        let truncated = at.replace_nanosecond(nanos - (nanos % 1_000)).unwrap_or(at);
+        Self(truncated)
     }
 
     /// The underlying instant.
@@ -121,4 +128,28 @@ pub struct Provenance {
     /// The captured content type.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub content_type: Option<String>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Timestamp;
+    use time::macros::datetime;
+
+    #[test]
+    fn timestamp_truncates_to_microseconds() {
+        // Sub-microsecond nanoseconds are dropped so the domain's time matches Postgres timestamptz
+        // storage — two instants in the same microsecond compare EQUAL (deterministic id-tiebreak).
+        let a = Timestamp::new(datetime!(2020-01-01 00:00:00.000000_900 UTC));
+        let b = Timestamp::new(datetime!(2020-01-01 00:00:00.000000_400 UTC));
+        assert_eq!(a, b, "same-microsecond instants are equal after truncation");
+        assert_eq!(
+            a.instant().nanosecond() % 1_000,
+            0,
+            "sub-microsecond nanos dropped"
+        );
+
+        // Microsecond precision is preserved (only sub-microsecond is dropped).
+        let c = Timestamp::new(datetime!(2020-01-01 00:00:00.123456_789 UTC));
+        assert_eq!(c.instant().nanosecond(), 123_456_000);
+    }
 }

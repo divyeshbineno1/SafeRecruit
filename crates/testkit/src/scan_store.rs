@@ -76,12 +76,13 @@ impl ScanRepo for InMemoryScanRepo {
                 .cmp(&a.created_at)
                 .then_with(|| b.id.0.cmp(&a.id.0))
         });
-        // Cursor: drop everything up to and including `before` (exclusive older-than cursor).
+        // Cursor: return rows strictly OLDER than `before`. An unknown cursor is an explicit
+        // end-of-list (empty page), never a silent wrap back to the newest page.
         let start = match q.before {
-            Some(cursor) => mine
-                .iter()
-                .position(|r| r.id == cursor)
-                .map_or(0, |p| p + 1),
+            Some(cursor) => match mine.iter().position(|r| r.id == cursor) {
+                Some(p) => p + 1,
+                None => return Ok(Vec::new()),
+            },
             None => 0,
         };
         Ok(mine

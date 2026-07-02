@@ -11,8 +11,12 @@ mod extraction_run;
 mod mapping;
 mod pool;
 mod repo;
+mod report_version;
+mod scan;
 
 pub use access_log::PostgresAccessLog;
 pub use extraction_run::PostgresExtractionRepo;
 pub use pool::connect;
 pub use repo::PostgresPersonGraphRepo;
+pub use report_version::PostgresReportRepo;
+pub use scan::PostgresScanRepo;

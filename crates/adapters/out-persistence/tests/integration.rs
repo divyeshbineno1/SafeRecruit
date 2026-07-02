@@ -9,7 +9,9 @@ use application::{PersonGraphRepo, PolicyProfile as AppProfile, RepoError};
 use domain::{
     Clock, DatumId, DatumValue, Field, IdGenerator, PersonId, PolicyProfile, SubjectRef, TenantId,
 };
-use out_persistence::{PostgresAccessLog, PostgresPersonGraphRepo, connect};
+use out_persistence::{
+    PostgresAccessLog, PostgresPersonGraphRepo, PostgresReportRepo, PostgresScanRepo, connect,
+};
 use sqlx::postgres::{PgPool, PgPoolOptions};
 use testcontainers::core::{IntoContainerPort, WaitFor};
 use testcontainers::runners::AsyncRunner;
@@ -17,6 +19,8 @@ use testcontainers::{ContainerAsync, GenericImage, ImageExt};
 use testkit::DatumBuilder;
 use testkit::contracts::access_log::access_log_contract;
 use testkit::contracts::person_graph::person_graph_contract;
+use testkit::contracts::report_repo::report_repo_contract;
+use testkit::contracts::scan_repo::scan_repo_contract;
 use testkit::{SeqIdGenerator, TestClock};
 use time::macros::datetime;
 
@@ -82,6 +86,24 @@ async fn postgres_passes_access_log_contract_dual_profile() {
     let log = PostgresAccessLog::new(pool, ids());
     access_log_contract(&log, PolicyProfile::Dev).await;
     access_log_contract(&log, PolicyProfile::Compliant).await;
+}
+
+#[tokio::test]
+async fn postgres_passes_scan_repo_contract() {
+    let (_c, url) = fresh_db().await;
+    let pool = connect_retry(&url).await;
+    let repo = PostgresScanRepo::new(pool);
+    // The exact suite the in-memory reference store passes — anti-drift (two-phase lifecycle, jsonb
+    // ScanStopReason round-trip, keyset paging, tenant isolation).
+    scan_repo_contract(&repo).await;
+}
+
+#[tokio::test]
+async fn postgres_passes_report_repo_contract() {
+    let (_c, url) = fresh_db().await;
+    let pool = connect_retry(&url).await;
+    let repo = PostgresReportRepo::new(pool);
+    report_repo_contract(&repo).await;
 }
 
 #[tokio::test]

@@ -11,6 +11,7 @@ members = [
     "crates/adapters/out-search",
     "crates/adapters/out-llm",
     "crates/adapters/out-rawstore",
+    "crates/adapters/out-events",
     "crates/api",
     "crates/cli",
     "xtask",
@@ -36,6 +37,7 @@ out-connectors = { path = "crates/adapters/out-connectors" }
 out-persistence = { path = "crates/adapters/out-persistence" }
 out-search = { path = "crates/adapters/out-search" }
 out-llm = { path = "crates/adapters/out-llm" }
+out-events = { path = "crates/adapters/out-events" }
 
 # --- domain allowlist (the ONLY normal deps the pure domain may carry)
 serde = { version = "1", features = ["derive"] }
@@ -69,6 +71,8 @@ async-trait = "0.1"
 tokio = { version = "1", features = ["full"] }
 tokio-stream = "0.1"
 futures = "0.3"
+# async-stream: the TokioBroadcastEventBus's loss-free replay-then-live-tail subscription (P6).
+async-stream = "0.3"
 sqlx = { version = "0.8", features = ["postgres", "runtime-tokio-rustls", "uuid", "time", "json"] }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
 hyper = "1"

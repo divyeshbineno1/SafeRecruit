@@ -5,6 +5,8 @@ pub mod event_bus;
 pub mod expansion_policy;
 pub mod identity_scorer;
 pub mod person_graph;
+pub mod report_repo;
+pub mod scan_repo;
 // P3 acquisition contracts.
 pub mod raw_store;
 pub mod source_connector;
