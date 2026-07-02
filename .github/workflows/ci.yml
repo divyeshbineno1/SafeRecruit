@@ -60,7 +60,8 @@ jobs:
           tool: cargo-nextest,cargo-llvm-cov,cargo-insta
       - name: unit tests + coverage (overall >=80%, domain >=90%)
         run: |
-          cargo llvm-cov --no-report nextest --profile ci --workspace
+          # out-persistence's tests need Docker -> they run in the integration job below.
+          cargo llvm-cov --no-report nextest --profile ci --workspace --exclude out-persistence
           cargo llvm-cov --no-report nextest --profile ci -p domain
           cargo llvm-cov report --fail-under-lines 80
           cargo llvm-cov report -p domain --fail-under-lines 90
@@ -68,3 +69,25 @@ jobs:
         run: cargo test --workspace --doc
       - name: insta snapshots are committed & referenced
         run: cargo insta test --unreferenced=reject
+
+  # Stage 4 — integration: the Postgres adapter against a real pgvector via testcontainers.
+  integration:
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: "1.91"
+      - uses: Swatinem/rust-cache@v2
+      - name: migrations apply on a fresh pgvector
+        run: |
+          docker run -d --name pg -e POSTGRES_USER=saferecruit -e POSTGRES_PASSWORD=saferecruit \
+            -e POSTGRES_DB=saferecruit -p 5432:5432 pgvector/pgvector:pg16
+          for i in $(seq 1 30); do docker exec pg pg_isready -U saferecruit && break; sleep 1; done
+          cargo install sqlx-cli --no-default-features --features native-tls,postgres || true
+          DATABASE_URL=postgres://saferecruit:saferecruit@localhost:5432/saferecruit \
+            sqlx migrate run --source migrations
+          docker rm -f pg
+      - name: out-persistence integration (testcontainers spins its own pgvector)
+        run: cargo test -p out-persistence

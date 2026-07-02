@@ -101,6 +101,39 @@ pub async fn person_graph_contract(repo: &dyn PersonGraphRepo) {
         "high-authority survivorship winner"
     );
 
+    // --- provenance.confidence round-trips INDEPENDENTLY of the datum confidence ---
+    let mut split = DatumBuilder::new(
+        DatumId(Uuid::from_u128(6)),
+        t,
+        SubjectRef::Person(ada),
+        Field::Title,
+    )
+    .value(DatumValue::Text("Countess".to_string()))
+    .confidence(0.8)
+    .build();
+    split.provenance.confidence = Confidence::clamp(0.3); // diverge from datum.confidence (0.8)
+    repo.upsert_datum(t, &split)
+        .await
+        .expect("upsert split-confidence datum");
+    let g = repo
+        .golden(t, SubjectRef::Person(ada))
+        .await
+        .expect("golden split");
+    let title = g
+        .iter()
+        .find(|gd| gd.datum.field == Field::Title)
+        .expect("title golden");
+    assert_eq!(
+        title.datum.confidence.value(),
+        0.8,
+        "datum confidence round-trips"
+    );
+    assert_eq!(
+        title.datum.provenance.confidence.value(),
+        0.3,
+        "provenance confidence round-trips independently (not collapsed to the datum confidence)"
+    );
+
     // --- absence != clean, BOTH directions of the strict-below rule ---
     // (a) A field with ONLY an unavailable datum -> unavailable becomes golden.
     let loc_un = DatumBuilder::new(

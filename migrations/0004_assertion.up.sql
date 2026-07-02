@@ -20,6 +20,7 @@ CREATE TABLE assertion (
     extractor_version text NOT NULL,
     method            text NOT NULL,          -- provenance.method
     confidence        double precision NOT NULL CHECK (confidence >= 0 AND confidence <= 1),
+    prov_confidence   double precision NOT NULL CHECK (prov_confidence >= 0 AND prov_confidence <= 1),  -- provenance.confidence (extractor's own confidence; may differ from the datum confidence)
     is_current        boolean NOT NULL DEFAULT false,     -- survivorship cache (Rust winner)
     supersedes        uuid,                   -- lineage: prior assertion_id this row replaced
     valid_from        timestamptz NOT NULL,

@@ -1,12 +1,16 @@
-//! Outbound persistence adapters (P0 stub). The Postgres bitemporal store + person-graph
-//! (sqlx/pgvector) arrive in P2.
+//! Outbound persistence adapter — the Postgres implementation of the P2 person-graph + access-log
+//! ports over one bitemporal assertion ledger. Survivorship, canonical dedupe, and BFS are computed
+//! in Rust (reusing P1's pure fns) so this adapter and the in-memory reference store pass the same
+//! contract suite byte-for-byte. Queries are runtime-validated by the testcontainers integration
+//! suite (a documented departure from the spec's compile-checked macros + `.sqlx` cache — chosen so
+//! the workspace builds offline with no cache/DB and the adapter ships working now).
 
-/// The phase in which this adapter gains real infra dependencies.
-///
-/// ```
-/// assert_eq!(out_persistence::infra_arrives_in(), "P2");
-/// ```
-#[must_use]
-pub fn infra_arrives_in() -> &'static str {
-    "P2"
-}
+mod access_log;
+mod error;
+mod mapping;
+mod pool;
+mod repo;
+
+pub use access_log::PostgresAccessLog;
+pub use pool::connect;
+pub use repo::PostgresPersonGraphRepo;
