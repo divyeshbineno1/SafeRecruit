@@ -65,13 +65,15 @@ fn strip_tags(html: &str) -> String {
             _ => {}
         }
     }
+    // Decode &amp; LAST so the '&' it yields cannot be re-consumed by another entity
+    // (e.g. "&amp;lt;" must become "&lt;", not "<").
     let decoded = out
-        .replace("&amp;", "&")
         .replace("&lt;", "<")
         .replace("&gt;", ">")
         .replace("&quot;", "\"")
         .replace("&#39;", "'")
-        .replace("&nbsp;", " ");
+        .replace("&nbsp;", " ")
+        .replace("&amp;", "&");
     decoded.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
@@ -117,5 +119,7 @@ mod tests {
     fn strip_tags_fallback_is_deterministic() {
         let s = strip_tags("<p>hi &amp; <b>bye</b></p>");
         assert_eq!(s, "hi & bye");
+        // &amp; is decoded LAST so an escaped entity is not double-unescaped.
+        assert_eq!(strip_tags("<p>&amp;lt;</p>"), "&lt;");
     }
 }

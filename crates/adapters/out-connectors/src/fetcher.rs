@@ -95,6 +95,22 @@ impl PoliteHttpFetcher {
             .and_then(|v| v.to_str().ok())
             .map(str::to_owned);
 
+        // A redirect can land on a different path/host whose robots rules were never consulted —
+        // re-check the FINAL url under Strict so a redirect cannot be a politeness bypass.
+        if politeness.robots == RobotsMode::Strict {
+            let final_parsed = resp.url().clone();
+            if final_parsed != url && !self.robots.allowed(&final_parsed).await {
+                let robots_url =
+                    texting_robots::get_robots_url(final_parsed.as_str()).unwrap_or_default();
+                return Ok(FetchWire::Blocked(
+                    FetchUnavailableReason::RobotsDisallowed {
+                        robots_url,
+                        matched_agent: self.user_agent.clone(),
+                    },
+                ));
+            }
+        }
+
         if status == 429 {
             let retry_after = parse_retry_after(&resp);
             return Ok(FetchWire::Blocked(FetchUnavailableReason::RateLimited {

@@ -1,0 +1,39 @@
+# SafeRecruit dev SearXNG config. The public-web connector requires format=json; the limiter must be
+# OFF for dev (otherwise SearXNG returns HTML/403 and the connector raises a LOUD Misconfigured error
+# rather than silently parsing nothing). Fixtures/synthetic personas only. P8's CI reuses this file.
+use_default_settings: true
+
+general:
+  instance_name: "saferecruit-dev"
+  # No public instance; debug off keeps logs clean.
+  debug: false
+
+server:
+  # Overridable via SEARXNG_SECRET env in compose; a non-empty secret_key is mandatory to boot.
+  secret_key: "dev-only-not-a-secret-change-me"
+  # Dev: no rate limiting so the connector's format=json requests are never 403'd.
+  limiter: false
+  public_instance: false
+  image_proxy: false
+
+search:
+  # BOTH formats: html for humans, json for the connector (the connector asserts format=json).
+  formats:
+    - html
+    - json
+  safe_search: 0
+  autocomplete: ""
+  default_lang: "all"
+
+# A small, reliable general-web engine set for dev discovery. Tune per environment.
+engines:
+  - name: duckduckgo
+    disabled: false
+  - name: bing
+    disabled: false
+
+outgoing:
+  request_timeout: 6.0
+  max_request_timeout: 12.0
+  pool_connections: 100
+  pool_maxsize: 20

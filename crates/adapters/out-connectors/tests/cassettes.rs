@@ -213,6 +213,46 @@ async fn dev_relaxed_captures_the_robots_disallowed_page() {
 }
 
 #[tokio::test]
+async fn redirect_to_robots_disallowed_path_is_not_captured() {
+    // A redirect from an allowed path to a robots-disallowed one must NOT be captured under Strict.
+    let server = MockServer::start().await;
+    mount_robots(&server, "User-agent: *\nDisallow: /private\n").await;
+    Mock::given(method("GET"))
+        .and(path("/public"))
+        .respond_with(
+            ResponseTemplate::new(302)
+                .insert_header("Location", format!("{}/private", server.uri())),
+        )
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/private"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(PROFILE_HTML, "text/html"))
+        .mount(&server)
+        .await;
+
+    let store: Arc<dyn RawStore> = Arc::new(InMemoryRawStore::new());
+    let conn = connector(store, server.uri());
+    let target = FetchTarget {
+        url: format!("{}/public", server.uri()),
+        identity: None,
+    };
+    match conn
+        .fetch(&target, &ctx(PolitenessDecision::strict()))
+        .await
+        .unwrap()
+    {
+        FetchOutcome::Unavailable(u) => {
+            assert!(matches!(
+                u.reason,
+                FetchUnavailableReason::RobotsDisallowed { .. }
+            ));
+        }
+        other => panic!("redirect to a disallowed path must be blocked, got {other:?}"),
+    }
+}
+
+#[tokio::test]
 async fn http_errors_map_to_reasons() {
     // 429 with Retry-After
     let server = MockServer::start().await;
@@ -357,15 +397,28 @@ async fn delayed_response_beyond_timeout_is_unavailable_timeout() {
     mount_robots(&server, "User-agent: *\nAllow: /\n").await;
     Mock::given(method("GET"))
         .and(path("/slow"))
-        .respond_with(ResponseTemplate::new(200).set_delay(Duration::from_secs(30)).set_body_raw("late", "text/html"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_delay(Duration::from_secs(30))
+                .set_body_raw("late", "text/html"),
+        )
         .mount(&server)
         .await;
     let store: Arc<dyn RawStore> = Arc::new(InMemoryRawStore::new());
     // connector() uses a 3s timeout; the 30s delay trips it -> ACL classify -> Timeout.
     let conn = connector(store, server.uri());
-    let target = FetchTarget { url: format!("{}/slow", server.uri()), identity: None };
-    match conn.fetch(&target, &ctx(PolitenessDecision::strict())).await.unwrap() {
-        FetchOutcome::Unavailable(u) => assert!(matches!(u.reason, FetchUnavailableReason::Timeout)),
+    let target = FetchTarget {
+        url: format!("{}/slow", server.uri()),
+        identity: None,
+    };
+    match conn
+        .fetch(&target, &ctx(PolitenessDecision::strict()))
+        .await
+        .unwrap()
+    {
+        FetchOutcome::Unavailable(u) => {
+            assert!(matches!(u.reason, FetchUnavailableReason::Timeout))
+        }
         other => panic!("expected Timeout, got {other:?}"),
     }
 }

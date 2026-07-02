@@ -46,13 +46,14 @@ impl RobotsCache {
     /// Whether `url` may be fetched. Only consulted under a strict robots posture; a robots.txt that
     /// itself errors fails CLOSED (absence of a grant is not a grant).
     pub(crate) async fn allowed(&self, url: &Url) -> bool {
-        let host = url.host_str().unwrap_or_default().to_string();
-        if let Some(state) = self.cache.lock().await.get(&host).cloned() {
+        // Key by full ORIGIN (scheme+host+port) — robots posture differs per origin, not just host.
+        let key = url.origin().ascii_serialization();
+        if let Some(state) = self.cache.lock().await.get(&key).cloned() {
             return decide(&state, &self.user_agent, url);
         }
         let state = self.fetch_state(url).await;
         let verdict = decide(&state, &self.user_agent, url);
-        self.cache.lock().await.entry(host).or_insert(state);
+        self.cache.lock().await.entry(key).or_insert(state);
         verdict
     }
 

@@ -1,0 +1,37 @@
+# SafeRecruit local dev infra. `docker compose up -d` then:
+#   DATABASE_URL=postgres://saferecruit:saferecruit@localhost:5432/saferecruit cargo sqlx migrate run
+#   SEARXNG_URL=http://localhost:8888 cargo run -p cli -- scan --name 'Ada Lovelace' --sources public_web
+# CI uses cassettes/testcontainers and never these services (see specs/P3 external_services).
+services:
+  db:
+    # pgvector for the P2 bitemporal store (halfvec(3072) + btree_gist).
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: saferecruit
+      POSTGRES_PASSWORD: saferecruit
+      POSTGRES_DB: saferecruit
+    ports:
+      - "5432:5432"
+    volumes:
+      - sr_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U saferecruit -d saferecruit"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  searxng:
+    # Discovery metasearch for the P3 public-web connector. Pin a CalVer tag (NOT 1.5.2) —
+    # see hub.docker.com/r/searxng/searxng/tags; adjust to the current release.
+    image: searxng/searxng:2025.5.0
+    environment:
+      SEARXNG_BASE_URL: http://localhost:8888/
+      SEARXNG_SECRET: dev-only-not-a-secret-change-me
+    ports:
+      - "8888:8080"
+    volumes:
+      # The committed dev config: formats:[html,json] + limiter off (see deploy/searxng/settings.yml).
+      - ./deploy/searxng/settings.yml:/etc/searxng/settings.yml:ro
+
+volumes:
+  sr_pgdata:

@@ -17,13 +17,15 @@ use uuid::Uuid;
 #[must_use]
 pub(crate) fn platform_of_host(host: &str) -> Platform {
     let h = host.trim_start_matches("www.").to_ascii_lowercase();
-    if h.ends_with("linkedin.com") {
+    // Anchor on a dot boundary / exact host so `evillinkedin.com` is NOT LinkedIn.
+    let is = |domain: &str| h == domain || h.ends_with(&format!(".{domain}"));
+    if is("linkedin.com") {
         Platform::LinkedIn
-    } else if h.ends_with("instagram.com") {
+    } else if is("instagram.com") {
         Platform::Instagram
-    } else if h == "x.com" || h.ends_with("twitter.com") {
+    } else if is("x.com") || is("twitter.com") {
         Platform::X
-    } else if h.ends_with("tiktok.com") {
+    } else if is("tiktok.com") {
         Platform::TikTok
     } else {
         Platform::PublicWeb
@@ -162,5 +164,23 @@ pub(crate) fn build_datum(
             from: Timestamp::new(now),
             to: None,
         },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn platform_matching_is_dot_anchored() {
+        assert_eq!(platform_of_host("www.linkedin.com"), Platform::LinkedIn);
+        assert_eq!(platform_of_host("in.linkedin.com"), Platform::LinkedIn);
+        assert_eq!(platform_of_host("mobile.x.com"), Platform::X);
+        assert_eq!(platform_of_host("twitter.com"), Platform::X);
+        assert_eq!(platform_of_host("tiktok.com"), Platform::TikTok);
+        // Look-alike hosts must NOT be mislabeled as a first-party platform.
+        assert_eq!(platform_of_host("evillinkedin.com"), Platform::PublicWeb);
+        assert_eq!(platform_of_host("notx.com"), Platform::PublicWeb);
+        assert_eq!(platform_of_host("example.org"), Platform::PublicWeb);
     }
 }

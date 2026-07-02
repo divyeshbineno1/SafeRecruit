@@ -85,6 +85,23 @@ impl SearxngClient {
             Err(e) => return Ok(SearchWire::Blocked(acl::classify(&e))),
         };
         let status = resp.status().as_u16();
+        if status == 429 {
+            // A transient SearXNG rate-limit is retryable (matches the fetch path).
+            let host = Url::parse(&self.base_url)
+                .ok()
+                .and_then(|u| u.host_str().map(str::to_string))
+                .unwrap_or_default();
+            let retry_after = resp
+                .headers()
+                .get(reqwest::header::RETRY_AFTER)
+                .and_then(|v| v.to_str().ok())
+                .and_then(|s| s.trim().parse::<u64>().ok())
+                .map(std::time::Duration::from_secs);
+            return Ok(SearchWire::Blocked(FetchUnavailableReason::RateLimited {
+                host,
+                retry_after,
+            }));
+        }
         if !(200..300).contains(&status) {
             return Ok(SearchWire::Blocked(FetchUnavailableReason::HttpStatus {
                 status,
