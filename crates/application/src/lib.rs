@@ -1,0 +1,25 @@
+//! Application layer: use-cases + the composition seams they need.
+//!
+//! Holds the `PolicyGate` strategy (over the DOMAIN `PolicyProfile`), the figment config loader,
+//! the boot guard, and the production seam impls (`platform`). Async **driven** ports (repos,
+//! connectors, LLM, search) land here in later phases under `src/ports`; none exist yet in P0.
+
+pub mod config;
+pub mod error;
+pub mod platform;
+pub mod policy;
+
+pub use config::{
+    AppConfig, ConfigError, ConfigSource, base_figment, load_config, load_config_from, provenance,
+    resolve_profile,
+};
+pub use error::AppError;
+pub use platform::{SeededRng, SystemClock, UuidV7IdGenerator};
+pub use policy::boot_guard::{
+    BootContext, BootGuardError, DataClassification, DatastoreDescriptor, HostClass,
+};
+pub use policy::gate::{PolicyGate, ProfileGate};
+pub use policy::profile::{Decision, RailSettings, RailState, RecordingSeams, RedactionMode};
+
+// Re-export the domain profile so later specs' `application::PolicyProfile` call-sites compile.
+pub use domain::{PolicyProfile, PolicyProfileId};

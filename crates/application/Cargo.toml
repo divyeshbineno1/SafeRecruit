@@ -1,0 +1,32 @@
+[package]
+name = "application"
+edition.workspace = true
+rust-version.workspace = true
+version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+domain = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+figment = { workspace = true }
+url = { workspace = true }
+time = { workspace = true }
+uuid = { workspace = true }
+rand = { workspace = true }
+rand_chacha = { workspace = true }
+tracing = { workspace = true }
+
+[dev-dependencies]
+testkit = { workspace = true }
+rstest = { workspace = true }
+proptest = { workspace = true }
+insta = { workspace = true }
+serde_json = { workspace = true }
+# `test` enables figment::Jail (isolated, env-restoring config testing).
+figment = { workspace = true, features = ["test"] }
+
+[lints]
+workspace = true

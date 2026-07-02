@@ -1,0 +1,28 @@
+[package]
+name = "xtask"
+edition.workspace = true
+rust-version.workspace = true
+version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+# xtask is a standalone tool: it is never depended-on by any lib. It has BOTH a lib target (so the
+# direction-checker core is unit-testable) and a bin target (the `cargo xtask check-deps` command).
+[lib]
+name = "xtask"
+path = "src/lib.rs"
+
+[[bin]]
+name = "xtask"
+path = "src/main.rs"
+
+[dependencies]
+cargo_metadata = { workspace = true }
+anyhow = { workspace = true }
+
+[dev-dependencies]
+assert_cmd = { workspace = true }
+predicates = { workspace = true }
+
+[lints]
+workspace = true

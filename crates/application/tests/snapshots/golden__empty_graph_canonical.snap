@@ -1,0 +1,11 @@
+---
+source: crates/application/tests/golden.rs
+expression: snap
+---
+{
+  "schema_version": 1,
+  "generated_at": "2020-01-01T00:00:00Z",
+  "snapshot_id": "016f5e66-e800-7000-8000-000000000000",
+  "persons": {},
+  "edges": {}
+}

@@ -1,0 +1,43 @@
+# cargo-deny: workspace-wide license/advisory/ban/source policy. Complements `cargo xtask
+# check-deps` (which enforces the hexagonal dependency DIRECTION). Schema: cargo-deny >= 0.16.
+
+[advisories]
+version = 2
+yanked = "deny"
+# Accepted RUSTSEC IDs go here after review (empty = none accepted).
+ignore = []
+
+[licenses]
+version = 2
+confidence-threshold = 0.9
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Unicode-3.0",
+    "Unicode-DFS-2016",
+    "Zlib",
+    "MPL-2.0",
+    "CC0-1.0",
+    "Unlicense",
+]
+# Our own workspace crates are `publish = false`; do not license-check them.
+private = { ignore = true }
+
+[bans]
+multiple-versions = "warn"
+wildcards = "warn"
+# Prefer rustls + `time` over openssl + chrono for determinism/portability.
+deny = [
+    { name = "openssl" },
+    { name = "openssl-sys" },
+    { name = "chrono" },
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]

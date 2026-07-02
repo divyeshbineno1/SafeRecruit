@@ -1,0 +1,98 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/domain",
+    "crates/application",
+    "crates/testkit",
+    "crates/adapters/inbound-api",
+    "crates/adapters/inbound-cli",
+    "crates/adapters/out-connectors",
+    "crates/adapters/out-persistence",
+    "crates/adapters/out-search",
+    "crates/adapters/out-llm",
+    "crates/adapters/out-rawstore",
+    "crates/api",
+    "crates/cli",
+    "xtask",
+]
+
+[workspace.package]
+edition = "2024"
+rust-version = "1.91"
+version = "0.0.0"
+publish = false
+license = "MIT"
+
+# Centralised version pins. Later phases ACTIVATE a pinned dep by name; they never re-pin.
+# The block below the `--- reserved` line is pre-declared but UNUSED in P0 (nothing depends on
+# it, so cargo does not resolve or download it) — later phases flip a crate on by name only.
+[workspace.dependencies]
+# --- internal crates (path deps)
+domain = { path = "crates/domain" }
+application = { path = "crates/application" }
+testkit = { path = "crates/testkit" }
+
+# --- domain allowlist (the ONLY normal deps the pure domain may carry)
+serde = { version = "1", features = ["derive"] }
+thiserror = "2"
+uuid = { version = "1.11", features = ["v7", "v5", "serde"] }
+time = { version = "0.3", features = ["macros", "serde", "serde-well-known"] }
+indexmap = { version = "2", features = ["serde"] }
+rand = "0.9"
+
+# --- application / testkit / composition-root deps
+serde_json = "1"
+rand_chacha = "0.9"
+figment = { version = "0.10", features = ["toml", "env"] }
+url = "2"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
+cargo_metadata = "0.19"
+
+# --- dev / test tooling
+proptest = "1"
+insta = { version = "1", features = ["json"] }
+rstest = "0.23"
+assert_cmd = "2"
+predicates = "3"
+tempfile = "3"
+
+# --- reserved, UNUSED in P0 (later phases activate by name; declared once so nobody re-pins) ---
+async-trait = "0.1"
+tokio = { version = "1", features = ["full"] }
+tokio-stream = "0.1"
+futures = "0.3"
+sqlx = { version = "0.8", features = ["postgres", "runtime-tokio-rustls", "uuid", "time", "json"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
+hyper = "1"
+axum = "0.8"
+tower = "0.5"
+tower-http = "0.6"
+chromiumoxide = "0.9"
+scraper = "0.20"
+lol_html = "2"
+tl = "0.7"
+governor = "0.10"
+texting_robots = "0.2"
+async-openai = "0.41"
+azure_identity = "1.0"
+azure_core = "1.0"
+schemars = "0.8"
+jsonschema = "0.42"
+tiktoken-rs = "0.12"
+sha2 = "0.10"
+backon = "1"
+pgvector = "0.4"
+tantivy = "0.26"
+petgraph = "0.6"
+utoipa = "5"
+utoipa-axum = "0.2"
+testcontainers = "0.23"
+testcontainers-modules = "0.11"
+wiremock = "0.6"
+axum-test = "17"
+
+[workspace.lints.clippy]
+all = { level = "deny", priority = -1 }

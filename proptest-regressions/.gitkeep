@@ -1,0 +1,2 @@
+# Shrunk failing proptest cases are persisted here and become permanent regressions.
+# This directory is committed so those seeds travel with the repo.

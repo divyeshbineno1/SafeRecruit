@@ -1,0 +1,7 @@
+/target
+**/*.rs.bk
+*.pdb
+.env
+.DS_Store
+# insta review artifacts (accepted snapshots ARE committed; pending ones are not)
+**/*.snap.new

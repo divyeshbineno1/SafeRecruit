@@ -1,0 +1,23 @@
+---
+source: crates/application/tests/golden.rs
+expression: "RailsView { profile: \"compliant\", rails: g.rails(), recording: g.recording() }"
+---
+{
+  "profile": "compliant",
+  "rails": {
+    "associate_expansion": "on",
+    "protected_class_redaction": "on",
+    "jurisdiction_gating": "on",
+    "consent_required": "on",
+    "adverse_action_gate": "on",
+    "obsolescence_filter": "on",
+    "off_duty_suppression": "on",
+    "face_match": "hard_off"
+  },
+  "recording": {
+    "provenance": true,
+    "confidence": true,
+    "audit_log": true,
+    "redaction_hook_present": true
+  }
+}
