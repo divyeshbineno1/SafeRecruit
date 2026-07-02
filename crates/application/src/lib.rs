@@ -8,18 +8,23 @@ pub mod config;
 pub mod error;
 pub mod platform;
 pub mod policy;
+pub mod ports;
 
 pub use config::{
     AppConfig, ConfigError, ConfigSource, base_figment, load_config, load_config_from, provenance,
     resolve_profile,
 };
-pub use error::AppError;
+pub use error::{AppError, RepoError};
 pub use platform::{SeededRng, SystemClock, UuidV7IdGenerator};
 pub use policy::boot_guard::{
     BootContext, BootGuardError, DataClassification, DatastoreDescriptor, HostClass,
 };
 pub use policy::gate::{PolicyGate, ProfileGate};
 pub use policy::profile::{Decision, RailSettings, RailState, RecordingSeams, RedactionMode};
+pub use ports::{
+    AccessAction, AccessEntry, AccessFilter, AccessLog, Assertion, GoldenDatum, NeighborNode,
+    Neighborhood, PersonGraphRepo, Predicate,
+};
 
 // Re-export the domain profile so later specs' `application::PolicyProfile` call-sites compile.
 pub use domain::{PolicyProfile, PolicyProfileId};

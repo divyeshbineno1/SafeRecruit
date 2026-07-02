@@ -16,6 +16,12 @@ time = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 proptest = { workspace = true }
+# async-trait: the in-memory PersonGraphRepo/AccessLog fakes implement the async application ports.
+async-trait = { workspace = true }
+
+[dev-dependencies]
+# tokio drives the async contract suites in testkit's own tests.
+tokio = { workspace = true }
 
 [lints]
 workspace = true

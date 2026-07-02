@@ -18,6 +18,9 @@ uuid = { workspace = true }
 rand = { workspace = true }
 rand_chacha = { workspace = true }
 tracing = { workspace = true }
+# async-trait powers the async DRIVEN ports (PersonGraphRepo/AccessLog) — application/adapter-only,
+# never a domain dep (the direction xtask fails on async-trait-in-domain).
+async-trait = { workspace = true }
 
 [dev-dependencies]
 testkit = { workspace = true }

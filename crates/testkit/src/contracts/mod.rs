@@ -1,4 +1,6 @@
-//! Shared pure-port contract suites (run against the real impl AND a fake).
+//! Shared port contract suites (run against the real impl AND a fake).
 
+pub mod access_log;
 pub mod expansion_policy;
 pub mod identity_scorer;
+pub mod person_graph;
