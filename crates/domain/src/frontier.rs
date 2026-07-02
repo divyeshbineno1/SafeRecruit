@@ -326,6 +326,14 @@ impl ScanFrontier {
     pub fn boundary(&self) -> impl Iterator<Item = &PersonId> {
         self.boundary.iter()
     }
+
+    /// The nodes currently enqueued to expand (ready set), by id. Additive read accessor for the
+    /// application (the P6 `ScanService` diffs `ready`/`boundary` across a `record_expansion` to
+    /// label each discovered neighbour ready-vs-boundary in a `NodeExpanded` event). Read-only: no
+    /// field/serialization change, so P1 goldens are unaffected.
+    pub fn ready_nodes(&self) -> impl Iterator<Item = &PersonId> {
+        self.ready.iter().map(|e| &e.item.node)
+    }
 }
 
 #[cfg(test)]

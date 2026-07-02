@@ -20,6 +20,11 @@ pub mod llm;
 // P5 search ports (async SearchIndex + Embedder).
 pub mod search;
 
+// P6 API/SSE ports (ordered event stream + durable scan/report records).
+pub mod event_bus;
+pub mod report_repo;
+pub mod scan_repo;
+
 pub use access_log::{AccessAction, AccessEntry, AccessFilter, AccessLog};
 pub use person_graph::{
     Assertion, GoldenDatum, NeighborNode, Neighborhood, PersonGraphRepo, Predicate,
@@ -37,3 +42,7 @@ pub use search::{
     VectorHit,
 };
 pub use source_connector::SourceConnector;
+
+pub use event_bus::{EventBus, EventBusError, EventStream, Seq, Sequenced};
+pub use report_repo::{ReportRepo, ReportVersion};
+pub use scan_repo::{ListScansQuery, ScanRecord, ScanRepo, ScanStatus};

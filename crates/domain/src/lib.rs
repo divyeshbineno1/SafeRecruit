@@ -10,6 +10,7 @@
 
 pub mod enrichment;
 pub mod error;
+pub mod events;
 pub mod frontier;
 pub mod graph;
 pub mod identity;
@@ -24,8 +25,8 @@ pub mod value;
 pub use error::DomainError;
 pub use graph::{EdgeKey, EdgeRecord, GraphSnapshot, PersonNode, SCHEMA_VERSION};
 pub use ids::{
-    AssertionId, DatumId, EdgeId, ExtractionRunId, IdentityId, IdentityRef, PersonId, ScanId,
-    SourceId, TenantId,
+    AssertionId, DatumId, EdgeId, ExtractionRunId, IdentityId, IdentityRef, PersonId, ReportId,
+    ScanId, SourceId, TenantId,
 };
 pub use policy_profile::{PolicyProfile, PolicyProfileId};
 pub use ports::{Clock, IdGenerator, Rng};
@@ -35,6 +36,9 @@ pub use frontier::{
     Depth, FrontierItem, FrontierStep, Neighbor, ScanBudget, ScanConfig, ScanFrontier, ScanOutcome,
     StoppedReason,
 };
+
+// P6 scan-lifecycle event value objects (pure wire contract for SSE / CLI recorder / tests).
+pub use events::{NeighborRef, ScanEvent, ScanStopReason};
 
 // Expansion policy (associate-gate) port.
 pub use policy::{ExpansionDecision, ExpansionMode, ExpansionPolicy, StaticExpansionPolicy};

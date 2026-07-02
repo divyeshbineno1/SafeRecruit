@@ -15,7 +15,7 @@ use application::{
 use async_trait::async_trait;
 use domain::{
     AssertionId, Clock, Confidence, Datum, DatumValue, DecidingFeatures, Depth, Edge, Field,
-    IdGenerator, MergeRouting, Person, PersonId, Polarity, Provenance, Relation, SameAs,
+    IdGenerator, MergeRouting, Neighbor, Person, PersonId, Polarity, Provenance, Relation, SameAs,
     SubjectRef, TenantId, Timestamp, canonicalize, golden,
 };
 use uuid::Uuid;
@@ -370,6 +370,56 @@ impl PersonGraphRepo for InMemoryPersonGraphRepo {
             .collect();
         nodes.sort_by_key(|n| (n.depth, n.person));
         Ok(Neighborhood { root, nodes })
+    }
+
+    async fn expansion_neighbors(
+        &self,
+        tenant: TenantId,
+        node: PersonId,
+    ) -> Result<Vec<Neighbor>, RepoError> {
+        let ledger = self.ledger.lock().expect("ledger");
+        let cmap = canonicalize(&Self::same_as_rows(&ledger, tenant));
+        let canon = |p: PersonId| cmap.get(&p).copied().unwrap_or(p);
+        let target = canon(node);
+        // Current-golden, non-same_as edges where `node` (canonically) is an endpoint: `src` for a
+        // directed edge, either endpoint for an undirected one. The OTHER (canonical) endpoint is
+        // the associate; carry the edge id (`via`) + confidence for the frontier's ordering.
+        let mut out: Vec<Neighbor> = ledger
+            .iter()
+            .filter(|r| r.tenant == tenant && r.tx_to.is_none() && r.is_current)
+            .filter_map(|r| match &r.fact {
+                Fact::Edge { edge, .. } if !matches!(edge.relation, Relation::SameAs) => {
+                    let (cs, cd) = (canon(edge.src), canon(edge.dst));
+                    let other = if cs == target {
+                        cd
+                    } else if !edge.directed && cd == target {
+                        cs
+                    } else {
+                        return None;
+                    };
+                    if other == target {
+                        return None; // self-loop (the frontier skips it too)
+                    }
+                    Some(Neighbor {
+                        node: other,
+                        via: Some(edge.id),
+                        edge_confidence: edge.confidence,
+                    })
+                }
+                _ => None,
+            })
+            .collect();
+        // Total order (edge_confidence desc, node asc, via asc): the `via` edge id is unique, so the
+        // order is fully determined regardless of ledger/scan order — byte-identical to the Postgres
+        // adapter even when two parallel edges connect the same canonical pair. The frontier re-sorts
+        // anyway, but a total key keeps the raw read deterministic (anti-drift).
+        out.sort_by(|a, b| {
+            b.edge_confidence
+                .cmp(&a.edge_confidence)
+                .then_with(|| a.node.cmp(&b.node))
+                .then_with(|| a.via.cmp(&b.via))
+        });
+        Ok(out)
     }
 
     async fn golden(

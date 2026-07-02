@@ -1,0 +1,102 @@
+---
+source: crates/application/tests/graph_contract.rs
+expression: contract
+---
+{
+  "schema_version": 1,
+  "scan_id": "00000000-0000-0000-0000-000000005ca7",
+  "root": "00000000-0000-0000-0000-000000000001",
+  "nodes": [
+    {
+      "person_id": "00000000-0000-0000-0000-000000000001",
+      "canonical_id": "00000000-0000-0000-0000-000000000001",
+      "depth": 0,
+      "boundary": false,
+      "display": "Ada Lovelace",
+      "report": {
+        "report_id": "00000000-0000-0000-0000-000000000007",
+        "version": 1
+      },
+      "data": [
+        {
+          "field": "name",
+          "value": {
+            "text": "Ada Lovelace"
+          },
+          "confidence": 0.9,
+          "provenance": {
+            "source_id": "public_web",
+            "source_url": "https://example.test/subject",
+            "source_authority": 50,
+            "captured_at": "2020-01-02T00:00:00Z",
+            "method": "public_web_fetch",
+            "extractor": {
+              "name": "testkit",
+              "version": 1
+            },
+            "confidence": 1.0
+          },
+          "source_span": null
+        },
+        {
+          "field": "skill",
+          "value": {
+            "text": "mathematics"
+          },
+          "confidence": 0.9,
+          "provenance": {
+            "source_id": "public_web",
+            "source_url": "https://example.test/subject",
+            "source_authority": 50,
+            "captured_at": "2020-01-02T00:00:00Z",
+            "method": "public_web_fetch",
+            "extractor": {
+              "name": "testkit",
+              "version": 1
+            },
+            "confidence": 1.0
+          },
+          "source_span": {
+            "start": 4,
+            "end": 15,
+            "quote": "mathematics"
+          }
+        }
+      ]
+    },
+    {
+      "person_id": "00000000-0000-0000-0000-000000000002",
+      "canonical_id": "00000000-0000-0000-0000-000000000002",
+      "depth": 1,
+      "boundary": true,
+      "display": null,
+      "report": null,
+      "data": []
+    }
+  ],
+  "edges": [
+    {
+      "id": "00000000-0000-0000-0000-000000000300",
+      "from": "00000000-0000-0000-0000-000000000001",
+      "to": "00000000-0000-0000-0000-000000000002",
+      "relation": "tagged",
+      "directed": true,
+      "confidence": 0.8,
+      "provenance": {
+        "source_id": "public_web",
+        "source_url": "https://example.test/subject",
+        "source_authority": 50,
+        "captured_at": "2020-01-02T00:00:00Z",
+        "method": "public_web_fetch",
+        "extractor": {
+          "name": "testkit",
+          "version": 1
+        },
+        "confidence": 1.0
+      }
+    }
+  ],
+  "stopped": {
+    "kind": "Completed"
+  }
+}

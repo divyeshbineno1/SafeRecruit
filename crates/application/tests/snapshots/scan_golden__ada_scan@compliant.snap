@@ -1,0 +1,97 @@
+---
+source: crates/application/tests/scan_golden.rs
+expression: h.bus.events_for(scan_id)
+---
+[
+  {
+    "seq": 1,
+    "event": {
+      "kind": "ScanStarted",
+      "scan_id": "0174876e-8000-7000-8000-000000000000",
+      "tenant_id": "016f5e66-e800-7000-8000-000000000000",
+      "name": "Ada Lovelace",
+      "depth": 1,
+      "sources": [
+        "public_web"
+      ],
+      "profile": "compliant",
+      "occurred_at": "2020-01-01T00:00:00Z"
+    }
+  },
+  {
+    "seq": 2,
+    "event": {
+      "kind": "NodeExpanded",
+      "scan_id": "0174876e-8000-7000-8000-000000000000",
+      "person_id": "016f5e66-e800-7000-8000-000000000001",
+      "canonical_id": "016f5e66-e800-7000-8000-000000000001",
+      "depth": 0,
+      "neighbors": [
+        {
+          "person_id": "016f5e66-e800-7000-8000-000000000002",
+          "canonical_id": "016f5e66-e800-7000-8000-000000000002",
+          "boundary": true
+        },
+        {
+          "person_id": "016f5e66-e800-7000-8000-000000000003",
+          "canonical_id": "016f5e66-e800-7000-8000-000000000003",
+          "boundary": true
+        },
+        {
+          "person_id": "016f5e66-e800-7000-8000-000000000004",
+          "canonical_id": "016f5e66-e800-7000-8000-000000000004",
+          "boundary": true
+        },
+        {
+          "person_id": "016f5e66-e800-7000-8000-000000000005",
+          "canonical_id": "016f5e66-e800-7000-8000-000000000005",
+          "boundary": true
+        }
+      ],
+      "discovered_neighbors": 4,
+      "budget_spent": 1,
+      "budget_total": 100,
+      "occurred_at": "2020-01-01T00:00:00Z"
+    }
+  },
+  {
+    "seq": 3,
+    "event": {
+      "kind": "PersonResolved",
+      "scan_id": "0174876e-8000-7000-8000-000000000000",
+      "person_id": "016f5e66-e800-7000-8000-000000000001",
+      "canonical_id": "016f5e66-e800-7000-8000-000000000001",
+      "confidence": 1.0,
+      "via": "no_merge",
+      "merged_from": [],
+      "occurred_at": "2020-01-01T00:00:00Z"
+    }
+  },
+  {
+    "seq": 4,
+    "event": {
+      "kind": "ReportReady",
+      "scan_id": "0174876e-8000-7000-8000-000000000000",
+      "person_id": "016f5e66-e800-7000-8000-000000000001",
+      "report_id": "0174876e-8000-7000-8000-000000000001",
+      "version": 1,
+      "occurred_at": "2020-01-01T00:00:00Z"
+    }
+  },
+  {
+    "seq": 5,
+    "event": {
+      "kind": "ScanStopped",
+      "scan_id": "0174876e-8000-7000-8000-000000000000",
+      "reason": {
+        "kind": "PolicyGated",
+        "rail": "associate_expansion",
+        "profile": "compliant",
+        "detail": "associate expansion gated under the Compliant profile"
+      },
+      "expanded_count": 1,
+      "depth_reached": 0,
+      "occurred_at": "2020-01-01T00:00:00Z"
+    }
+  }
+]

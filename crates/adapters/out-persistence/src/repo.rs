@@ -11,8 +11,8 @@ use application::{
 };
 use async_trait::async_trait;
 use domain::{
-    AssertionId, Clock, Confidence, DecidingFeatures, Depth, Edge, IdGenerator, Person, PersonId,
-    Provenance, SubjectRef, TenantId, Timestamp,
+    AssertionId, Clock, Confidence, DecidingFeatures, Depth, Edge, EdgeId, IdGenerator, Neighbor,
+    Person, PersonId, Provenance, SubjectRef, TenantId, Timestamp,
 };
 use sqlx::{PgConnection, PgPool, Row};
 use uuid::Uuid;
@@ -403,6 +403,72 @@ impl PersonGraphRepo for PostgresPersonGraphRepo {
             .collect();
         nodes.sort_by_key(|n| (n.depth, n.person));
         Ok(Neighborhood { root, nodes })
+    }
+
+    async fn expansion_neighbors(
+        &self,
+        tenant: TenantId,
+        node: PersonId,
+    ) -> Result<Vec<Neighbor>, RepoError> {
+        let mut tx = self.pool.begin().await.map_err(map_sqlx)?;
+        set_tenant(&mut tx, tenant).await?;
+        let target: Uuid = sqlx::query_scalar("SELECT canonical_person($1, $2)")
+            .bind(tenant.0)
+            .bind(node.0)
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(map_sqlx)?;
+        // Current-golden non-same_as edges incident to `target` (canonical): `src` for a directed
+        // edge, either endpoint undirected. Carry the edge id (`via`) + confidence for the frontier.
+        let rows = sqlx::query(
+            "SELECT assertion_id, canonical_person($1, edge_src) AS cs, \
+                    canonical_person($1, edge_dst) AS cd, directed, confidence \
+             FROM assertion WHERE tenant_id = $1 AND subject_kind = 'edge' AND relation <> 'same_as' \
+               AND tx_to = 'infinity' AND is_current \
+               AND (canonical_person($1, edge_src) = $2 \
+                    OR (NOT directed AND canonical_person($1, edge_dst) = $2))",
+        )
+        .bind(tenant.0)
+        .bind(target)
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(map_sqlx)?;
+        tx.commit().await.map_err(map_sqlx)?;
+
+        let target = PersonId(target);
+        let mut out: Vec<Neighbor> = rows
+            .iter()
+            .filter_map(|r| {
+                let cs = PersonId(r.get::<Uuid, _>("cs"));
+                let cd = PersonId(r.get::<Uuid, _>("cd"));
+                let directed: bool = r.get("directed");
+                let other = if cs == target {
+                    cd
+                } else if !directed && cd == target {
+                    cs
+                } else {
+                    return None;
+                };
+                if other == target {
+                    return None; // self-loop
+                }
+                Some(Neighbor {
+                    node: other,
+                    via: Some(EdgeId(r.get::<Uuid, _>("assertion_id"))),
+                    edge_confidence: Confidence::clamp(r.get::<f64, _>("confidence")),
+                })
+            })
+            .collect();
+        // Total order (edge_confidence desc, node asc, via asc): `via` is a unique edge id, so the
+        // raw read is byte-identical to the in-memory fake even for two parallel edges of the same
+        // canonical pair (which need no SQL ORDER BY given this total Rust key).
+        out.sort_by(|a, b| {
+            b.edge_confidence
+                .cmp(&a.edge_confidence)
+                .then_with(|| a.node.cmp(&b.node))
+                .then_with(|| a.via.cmp(&b.via))
+        });
+        Ok(out)
     }
 
     async fn golden(

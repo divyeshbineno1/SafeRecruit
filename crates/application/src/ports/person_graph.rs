@@ -6,8 +6,8 @@
 use async_trait::async_trait;
 
 use domain::{
-    AssertionId, Confidence, Datum, DatumValue, DecidingFeatures, Depth, Edge, Person, PersonId,
-    Polarity, Provenance, SubjectRef, TenantId, Timestamp,
+    AssertionId, Confidence, Datum, DatumValue, DecidingFeatures, Depth, Edge, Neighbor, Person,
+    PersonId, Polarity, Provenance, SubjectRef, TenantId, Timestamp,
 };
 
 use crate::error::RepoError;
@@ -104,6 +104,17 @@ pub trait PersonGraphRepo: Send + Sync {
         of: PersonId,
         depth: Depth,
     ) -> Result<Neighborhood, RepoError>;
+
+    /// The immediate outbound associates of `node` for the scan frontier pump — one hop, canonical-
+    /// resolved, each carrying the reaching edge id (`via`) + edge confidence (which the frontier
+    /// needs for ordering). Distinct from `neighbors`, which returns a MULTI-hop, boundary-flagged
+    /// `Neighborhood` for RENDERING. Deterministically ordered by `(edge_confidence desc, node)`
+    /// (order is not load-bearing — the frontier re-sorts — but stable for tests).
+    async fn expansion_neighbors(
+        &self,
+        tenant: TenantId,
+        node: PersonId,
+    ) -> Result<Vec<Neighbor>, RepoError>;
 
     /// Current golden values for a subject (resolved across its canonical component).
     async fn golden(

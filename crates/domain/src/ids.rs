@@ -66,6 +66,11 @@ uuid_id!(
     /// raw, keyed by content+prompt+schema+model hashes. NEW in P4.
     ExtractionRunId
 );
+uuid_id!(
+    /// Identifies a persisted rendered report version (one per materialized person per scan). Backs
+    /// the `ReportReady` event + the green ring (`ReportRepo::exists`). NEW in P6.
+    ReportId
+);
 
 /// A stable source key such as `"public_web"`, `"linkedin"`. Not a UUID — a human-stable string
 /// interned at capture; `Ord` for deterministic iteration.

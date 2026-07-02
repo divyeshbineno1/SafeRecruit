@@ -23,6 +23,8 @@ sha2 = { workspace = true }
 # async-trait powers the async DRIVEN ports (PersonGraphRepo/AccessLog) — application/adapter-only,
 # never a domain dep (the direction xtask fails on async-trait-in-domain).
 async-trait = { workspace = true }
+# `futures::stream::BoxStream` types the EventBus port's replay-then-live subscription (P6).
+futures = { workspace = true }
 
 [dev-dependencies]
 testkit = { workspace = true }

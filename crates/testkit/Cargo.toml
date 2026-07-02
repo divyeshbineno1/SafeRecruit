@@ -21,6 +21,8 @@ proptest = { workspace = true }
 async-trait = { workspace = true }
 # sha2: the InMemoryRawStore fake content-addresses bytes exactly like the real FsRawStore.
 sha2 = { workspace = true }
+# futures: the RecordingEventBus fake returns a BoxStream and the event_bus_contract consumes it.
+futures = { workspace = true }
 
 [dev-dependencies]
 # tokio drives the async contract suites in testkit's own tests.

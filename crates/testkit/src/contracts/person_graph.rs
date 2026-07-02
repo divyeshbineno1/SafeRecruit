@@ -238,6 +238,73 @@ pub async fn person_graph_contract(repo: &dyn PersonGraphRepo) {
         "directed edge is NOT reversed"
     );
 
+    // --- expansion_neighbors: single-hop associates for the frontier pump (carry via + confidence) ---
+    let en = repo
+        .expansion_neighbors(t, ada)
+        .await
+        .expect("expansion_neighbors");
+    let ada_assoc = en
+        .iter()
+        .find(|nb| nb.node == assoc)
+        .expect("assoc is an expansion neighbour of ada");
+    assert_eq!(
+        ada_assoc.via,
+        Some(EdgeId(Uuid::from_u128(0x300))),
+        "carries the reaching edge id"
+    );
+    assert_eq!(
+        ada_assoc.edge_confidence,
+        Confidence::certain(),
+        "carries the edge confidence (drives frontier ordering)"
+    );
+    assert!(
+        repo.expansion_neighbors(t, assoc)
+            .await
+            .unwrap()
+            .iter()
+            .all(|nb| nb.node != ada),
+        "a directed edge is NOT reversed for expansion either"
+    );
+    assert!(
+        repo.expansion_neighbors(t, u1)
+            .await
+            .unwrap()
+            .iter()
+            .any(|nb| nb.node == u2)
+            && repo
+                .expansion_neighbors(t, u2)
+                .await
+                .unwrap()
+                .iter()
+                .any(|nb| nb.node == u1),
+        "an undirected edge is an expansion neighbour BOTH ways"
+    );
+
+    // --- TWO parallel edges (same canonical pair, different relations) -> both current (edge_subject_id
+    //     folds the relation), so expansion_neighbors returns both, in a TOTAL, deterministic order
+    //     (edge_confidence desc, node asc, via asc) that is byte-identical fake<->Postgres. ---
+    let (pa, pb) = (pid(0x500), pid(0x501));
+    repo.add_edge(t, &edge_fn(0x511, t, pa, pb, Relation::Mentioned, true))
+        .await
+        .unwrap();
+    repo.add_edge(t, &edge_fn(0x510, t, pa, pb, Relation::Tagged, true))
+        .await
+        .unwrap();
+    let par = repo.expansion_neighbors(t, pa).await.unwrap();
+    let par_vias: Vec<EdgeId> = par
+        .iter()
+        .filter(|nb| nb.node == pb)
+        .map(|nb| nb.via.expect("via"))
+        .collect();
+    assert_eq!(
+        par_vias,
+        vec![
+            EdgeId(Uuid::from_u128(0x510)),
+            EdgeId(Uuid::from_u128(0x511))
+        ],
+        "parallel edges are returned in a deterministic total order (via asc), plan-independent"
+    );
+
     // --- diamond: min-depth dedupe + boundary flag. r->a->c and r->b->c (directed). ---
     let (r, na, nb, nc) = (pid(0x420), pid(0x421), pid(0x422), pid(0x423));
     repo.add_edge(t, &edge_fn(0x430, t, r, na, Relation::Tagged, true))
@@ -368,5 +435,9 @@ pub async fn person_graph_contract(repo: &dyn PersonGraphRepo) {
         repo.neighbors(t2, ada, Depth(2)).await.unwrap().nodes.len(),
         1,
         "tenant B neighbors sees no tenant-A edges"
+    );
+    assert!(
+        repo.expansion_neighbors(t2, ada).await.unwrap().is_empty(),
+        "tenant B sees no tenant-A expansion neighbours"
     );
 }

@@ -7,11 +7,14 @@
 pub mod acquisition;
 pub mod actor;
 pub mod config;
+pub mod contract;
 pub mod enrichment;
 pub mod error;
 pub mod platform;
 pub mod policy;
 pub mod ports;
+pub mod report_service;
+pub mod scan_service;
 pub mod search_service;
 
 pub use config::{
@@ -46,6 +49,19 @@ pub use ports::{
     VectorHit,
 };
 pub use search_service::{GoldenPersonView, ReindexOutcome, SearchService};
+
+// P6 API/SSE surface: event stream + scan/report records, the shared graph contract, the scan +
+// report orchestrators.
+pub use contract::{
+    DatumContract, EdgeContract, GraphContract, GraphView, GraphViewNode, NodeContract, ReportRef,
+    project_datums, render_graph_contract,
+};
+pub use ports::{
+    EventBus, EventBusError, EventStream, ListScansQuery, ReportRepo, ReportVersion, ScanRecord,
+    ScanRepo, ScanStatus, Seq, Sequenced,
+};
+pub use report_service::{RenderedReport, ReportService};
+pub use scan_service::{MAX_DEPTH, ScanCommand, ScanError, ScanService};
 
 // Re-export the domain profile so later specs' `application::PolicyProfile` call-sites compile.
 pub use domain::{PolicyProfile, PolicyProfileId};
