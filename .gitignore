@@ -13,3 +13,8 @@
 /web/.next
 # insta review artifacts (accepted snapshots ARE committed; pending ones are not)
 **/*.snap.new
+# Internal product/compliance docs — kept LOCAL only, never published.
+/specs/
+/docs/
+/AGENTS.md
+/CLAUDE.md
