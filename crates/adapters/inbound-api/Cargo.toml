@@ -35,6 +35,7 @@ time = { workspace = true }
 uuid = { workspace = true }
 testcontainers = { workspace = true }
 testcontainers-modules = { workspace = true, features = ["postgres"] }
+sqlx = { workspace = true }
 
 [lints]
 workspace = true

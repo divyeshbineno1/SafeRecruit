@@ -7,11 +7,13 @@
 //! once. Two phases: `start` (validate + persist `Running` + return id — the driving adapter spawns
 //! `run` on its runtime, so a client disconnect never aborts the scan) and `run` (execute + publish).
 //!
-//! Scope note (documented boundary): `run` sources each node's associates from
-//! `PersonGraphRepo::expansion_neighbors` (the graph as source of truth; seeded in tests exactly as
-//! P2's suites seed it). The LIVE acquisition→graph-write→recursion pipeline (AGENTS §10 S2/S3) is
-//! the one remaining un-built path; P6 delivers everything downstream of a materialized graph —
-//! streaming, reporting, parity-rendering, gating, and persisting it over HTTP.
+//! Node materialization is a Strategy ([`NodeMaterializer`]): [`GraphMaterializer`] treats the
+//! graph as the source of truth (seeded fixtures, re-scans), while `AcquisitionMaterializer` runs
+//! the LIVE name→candidates→fetch→extract→graph-write path (AGENTS §10 S2/S3) before each node's
+//! `expansion_neighbors` read — so recursion walks edges the scan itself just discovered. The
+//! materializer never publishes; all events come from this single deterministic loop.
+//!
+//! [`GraphMaterializer`]: crate::materialize::GraphMaterializer
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -26,6 +28,7 @@ use domain::{
 use crate::actor::Actor;
 use crate::contract::graph::{GraphContract, GraphView, GraphViewNode, render_graph_contract};
 use crate::error::RepoError;
+use crate::materialize::{MaterializeCtx, NodeMaterializer, RootResolution};
 use crate::policy::PolicyGate;
 use crate::policy::profile::Decision;
 use crate::ports::AccessLog;
@@ -39,14 +42,15 @@ use crate::report_service::ReportService;
 /// The maximum accepted scan depth (a bounded, non-silent limit).
 pub const MAX_DEPTH: u16 = 6;
 
-/// A scan request (config-as-command). `root` is the candidate node in the graph the frontier seeds
-/// from (name→root resolution is the acquisition path; P6 takes an explicit candidate).
+/// A scan request (config-as-command). `root` is the candidate node the frontier seeds from —
+/// explicit for a pre-identified candidate / re-scan, or `None` to resolve it live from `name`
+/// via the wired [`NodeMaterializer`] (discovery → pick → persist).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ScanCommand {
     /// The owning tenant.
     pub tenant: TenantId,
-    /// The candidate node to seed the frontier from.
-    pub root: PersonId,
+    /// The candidate node to seed the frontier from; `None` = resolve from `name` (live path).
+    pub root: Option<PersonId>,
     /// The queried name (recorded on the scan + `ScanStarted`).
     pub name: String,
     /// The configured max depth.
@@ -72,6 +76,10 @@ pub enum ScanError {
     /// The event bus rejected a publish.
     #[error("event bus error: {0}")]
     Events(String),
+    /// An acquisition/extraction fault (connector or pipeline misconfiguration/programming error —
+    /// mere unavailability is a VALUE recorded in the graph, never this).
+    #[error("acquisition error: {0}")]
+    Acquisition(String),
     /// The pure frontier rejected a transition (a programming/orchestration error, never silent).
     #[error("frontier error: {0}")]
     Frontier(String),
@@ -87,6 +95,7 @@ impl ScanError {
             ScanError::Invalid(_) => "invalid_request",
             ScanError::Repo(_) => "repo_error",
             ScanError::Events(_) => "event_bus_error",
+            ScanError::Acquisition(_) => "acquisition_error",
             ScanError::Frontier(_) => "frontier_error",
             ScanError::NotFound => "not_found",
         }
@@ -102,11 +111,13 @@ pub struct ScanService {
     access_log: Arc<dyn AccessLog>,
     clock: Arc<dyn Clock>,
     ids: Arc<dyn IdGenerator>,
+    materializer: Arc<dyn NodeMaterializer>,
     reports: ReportService,
 }
 
 impl ScanService {
-    /// Wire the service from injected ports + seams.
+    /// Wire the service from injected ports + seams. `materializer` selects the node-materialization
+    /// strategy: `GraphMaterializer` (graph as source of truth) or `AcquisitionMaterializer` (live).
     #[must_use]
     #[allow(clippy::too_many_arguments)]
     pub fn new(
@@ -118,6 +129,7 @@ impl ScanService {
         access_log: Arc<dyn AccessLog>,
         clock: Arc<dyn Clock>,
         ids: Arc<dyn IdGenerator>,
+        materializer: Arc<dyn NodeMaterializer>,
     ) -> Self {
         let report_service = ReportService::new(reports, ids.clone(), clock.clone());
         Self {
@@ -128,6 +140,7 @@ impl ScanService {
             access_log,
             clock,
             ids,
+            materializer,
             reports: report_service,
         }
     }
@@ -150,13 +163,29 @@ impl ScanService {
                 cmd.depth.0
             )));
         }
+        if cmd.root.is_none() && self.materializer.requires_explicit_root() {
+            return Err(ScanError::Invalid(
+                "root is required (no acquisition path is wired to resolve a name)".to_string(),
+            ));
+        }
+        if let Some(supported) = self.materializer.supported_sources()
+            && let Some(unknown) = cmd.sources.iter().find(|s| !supported.contains(s))
+        {
+            return Err(ScanError::Invalid(format!(
+                "source {unknown:?} has no registered connector"
+            )));
+        }
         let scan_id = ScanId(self.ids.next_id());
+        // A name-only scan pre-mints the root id; resolve_root later persists the discovered
+        // candidate AS this id, so the record's root is never nullable and GET /graph never races
+        // an absent root.
+        let root = cmd.root.unwrap_or_else(|| PersonId(self.ids.next_id()));
         self.scans
             .insert_running(&ScanRecord {
                 id: scan_id,
                 tenant: cmd.tenant,
                 name: cmd.name.clone(),
-                root: cmd.root,
+                root,
                 depth: cmd.depth,
                 sources: cmd.sources.clone(),
                 status: ScanStatus::Running,
@@ -170,16 +199,24 @@ impl ScanService {
 
     /// Phase two: drive the frontier, publishing `ScanStarted` -> per-node
     /// `NodeExpanded`/`PersonResolved`/`ReportReady` -> exactly one terminal `ScanStopped`, then
-    /// persist the terminal reason + snapshot watermark. On ANY orchestration failure the stream is
-    /// STILL closed with an explicit `ScanStopped{Error}` and the record flipped stopped — a mid-scan
-    /// failure is never a silent stop / stuck-Running row.
-    pub async fn run(&self, scan_id: ScanId, cmd: &ScanCommand) -> Result<ScanOutcome, ScanError> {
-        match self.orchestrate(scan_id, cmd).await {
-            Ok((outcome, reason, stopped_seq)) => {
+    /// persist the terminal reason + snapshot watermark. Returns the terminal reason (the single
+    /// mapped truth the record + stream agree on). On ANY orchestration failure the stream is
+    /// STILL closed with an explicit `ScanStopped{Error}` and the record flipped stopped — a
+    /// mid-scan failure is never a silent stop / stuck-Running row.
+    pub async fn run(
+        &self,
+        scan_id: ScanId,
+        cmd: &ScanCommand,
+    ) -> Result<ScanStopReason, ScanError> {
+        let result = self.orchestrate(scan_id, cmd).await;
+        // Release the materializer's per-scan working state on EVERY terminal (success or error).
+        self.materializer.scan_finished(cmd.tenant, scan_id).await;
+        match result {
+            Ok((reason, stopped_seq)) => {
                 self.scans
                     .set_stopped(cmd.tenant, scan_id, &reason, stopped_seq)
                     .await?;
-                Ok(outcome)
+                Ok(reason)
             }
             Err(e) => {
                 // Never a silent stop: emit an explicit terminal + persist it (best-effort — the
@@ -208,13 +245,13 @@ impl ScanService {
     }
 
     /// The orchestration body: publishes the stream through the SUCCESS terminal and returns the
-    /// outcome + terminal reason + terminal seq (without persisting — `run` owns `set_stopped` so the
+    /// terminal reason + terminal seq (without persisting — `run` owns `set_stopped` so the
     /// success and error paths persist exactly once).
     async fn orchestrate(
         &self,
         scan_id: ScanId,
         cmd: &ScanCommand,
-    ) -> Result<(ScanOutcome, ScanStopReason, Seq), ScanError> {
+    ) -> Result<(ScanStopReason, Seq), ScanError> {
         let tenant = cmd.tenant;
         let profile = self.policy.profile();
 
@@ -227,7 +264,11 @@ impl ScanService {
         };
         let expansion_policy = StaticExpansionPolicy(mode);
 
-        let root = self.graph.canonical(tenant, cmd.root).await?;
+        let rec = self
+            .scans
+            .get(tenant, scan_id)
+            .await?
+            .ok_or(ScanError::NotFound)?;
 
         self.publish(ScanEvent::ScanStarted {
             scan_id,
@@ -240,9 +281,50 @@ impl ScanService {
         })
         .await?;
 
-        // Recording seam (on in every profile): who initiated the scan over which subject.
-        self.audit(tenant, &cmd.actor, SubjectRef::Person(root), profile)
+        // Recording seam (on in every profile): who initiated the scan over which subject. Written
+        // BEFORE root resolution over the pre-minted `rec.root`, so even a scan that stops at the
+        // SourceUnavailable terminal (below) leaves an audit trail — the seam is never skipped.
+        self.audit(tenant, &cmd.actor, SubjectRef::Person(rec.root), profile)
             .await?;
+
+        let ctx = MaterializeCtx {
+            tenant,
+            scan_id,
+            name: cmd.name.clone(),
+            sources: cmd.sources.clone(),
+        };
+
+        // Name-only scan: resolve + persist the root live. An unavailable discovery is the
+        // explicit `SourceUnavailable` terminal — a well-formed [Started, Stopped] stream, never
+        // a silent empty.
+        if cmd.root.is_none() {
+            match self.materializer.resolve_root(&ctx, rec.root).await? {
+                RootResolution::Resolved => {}
+                RootResolution::Unavailable {
+                    source,
+                    http_status,
+                    note,
+                } => {
+                    let reason = ScanStopReason::SourceUnavailable {
+                        source,
+                        http_status,
+                        note,
+                    };
+                    let stopped_seq = self
+                        .publish(ScanEvent::ScanStopped {
+                            scan_id,
+                            reason: reason.clone(),
+                            expanded_count: 0,
+                            depth_reached: Depth(0),
+                            occurred_at: self.now(),
+                        })
+                        .await?;
+                    return Ok((reason, stopped_seq));
+                }
+            }
+        }
+
+        let root = self.graph.canonical(tenant, rec.root).await?;
 
         let mut frontier = ScanFrontier::new(
             ScanConfig {
@@ -261,6 +343,10 @@ impl ScanService {
                     if item.depth > max_depth_seen {
                         max_depth_seen = item.depth;
                     }
+                    // Live path: fetch + extract + graph-write THIS node before reading its
+                    // associates, so recursion walks edges the scan itself just discovered.
+                    // (GraphMaterializer: no-op — the graph is already the source of truth.)
+                    self.materializer.materialize(&ctx, item.node).await?;
                     let neighbors = self.graph.expansion_neighbors(tenant, item.node).await?;
 
                     // Diff ready/boundary across the expansion to label each discovered neighbour
@@ -295,6 +381,11 @@ impl ScanService {
                     let discovered = refs.len() as u32;
 
                     let canonical_id = self.graph.canonical(tenant, item.node).await?;
+                    let golden = self
+                        .graph
+                        .golden(tenant, SubjectRef::Person(canonical_id))
+                        .await?;
+                    let (display, name_confidence) = golden_name(&golden);
 
                     self.publish(ScanEvent::NodeExpanded {
                         scan_id,
@@ -309,11 +400,15 @@ impl ScanService {
                     })
                     .await?;
 
+                    // Resolution confidence is evidence-backed: the golden name datum's confidence
+                    // (certain when no name evidence exists yet). No merges happen in P6 —
+                    // cross-identity resolution is the future identity module — so via/merged_from
+                    // stay honest: NoMerge / empty.
                     self.publish(ScanEvent::PersonResolved {
                         scan_id,
                         person_id: item.node,
                         canonical_id,
-                        confidence: Confidence::certain(),
+                        confidence: name_confidence,
                         via: MergeRouting::NoMerge,
                         merged_from: Vec::new(),
                         occurred_at: self.now(),
@@ -322,11 +417,6 @@ impl ScanService {
 
                     // Render + persist a report version for the materialized person; ReportReady's
                     // {report_id, version} come from that persisted row (the green-ring signal).
-                    let golden = self
-                        .graph
-                        .golden(tenant, SubjectRef::Person(canonical_id))
-                        .await?;
-                    let display = golden_display(&golden);
                     let report = self
                         .reports
                         .render(tenant, scan_id, item.node, display.as_deref(), &golden)
@@ -355,7 +445,7 @@ impl ScanService {
             })
             .await?;
 
-        Ok((outcome, reason, stopped_seq))
+        Ok((reason, stopped_seq))
     }
 
     /// Hydrate the scan graph into the byte-stable wire contract (shared by GET /graph and the CLI —
@@ -592,4 +682,21 @@ fn golden_display(golden: &[GoldenDatum]) -> Option<String> {
         } => Some(t.clone()),
         _ => None,
     })
+}
+
+/// The golden display name + its evidence confidence (`certain` when no name evidence exists yet —
+/// e.g. a freshly-drawn node before any capture landed).
+fn golden_name(golden: &[GoldenDatum]) -> (Option<String>, Confidence) {
+    golden
+        .iter()
+        .find_map(|gd| match &gd.datum {
+            Datum {
+                field: Field::Name,
+                value: DatumValue::Text(t),
+                confidence,
+                ..
+            } => Some((Some(t.clone()), *confidence)),
+            _ => None,
+        })
+        .unwrap_or((None, Confidence::certain()))
 }

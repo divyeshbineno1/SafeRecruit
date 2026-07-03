@@ -6,7 +6,7 @@
 
 use std::sync::Arc;
 
-use application::{PersonGraphRepo, PolicyGate, ProfileGate, ScanService};
+use application::{GraphMaterializer, PersonGraphRepo, PolicyGate, ProfileGate, ScanService};
 use axum_test::TestServer;
 use domain::{Clock, IdGenerator, PersonId, PolicyProfile};
 use inbound_api::{AppState, router};
@@ -56,6 +56,7 @@ async fn api(profile: PolicyProfile) -> Api {
         Arc::new(InMemoryAccessLog::new()),
         clock,
         svc_ids,
+        Arc::new(GraphMaterializer),
     ));
     let state = AppState::new(scans, events, 15);
     let server = TestServer::new(router(state)).unwrap();
@@ -397,4 +398,20 @@ async fn real_sse_payloads_validate_against_the_served_events_schema() {
         }
     }
     assert!(checked >= 3, "the stream carried real payloads ({checked})");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_rootless_scan_is_400_when_no_acquisition_is_wired() {
+    let a = api(PolicyProfile::Dev).await;
+    let res = a
+        .server
+        .post("/scans")
+        .add_header("x-tenant-id", tenant_str(&a))
+        .json(&serde_json::json!({
+            "name": "Ada Lovelace",
+            "depth": 1,
+            "sources": ["public_web"],
+        }))
+        .await;
+    res.assert_status(axum::http::StatusCode::BAD_REQUEST);
 }

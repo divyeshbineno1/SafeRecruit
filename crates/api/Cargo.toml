@@ -16,7 +16,12 @@ domain = { workspace = true }
 inbound-api = { workspace = true }
 out-persistence = { workspace = true }
 out-events = { workspace = true }
+out-connectors = { workspace = true }
+# `live` = the real Azure CLI credential (az login) — the api is the production root.
+out-llm = { workspace = true, features = ["live"] }
+out-rawstore = { workspace = true }
 anyhow = { workspace = true }
+sqlx = { workspace = true }
 tokio = { workspace = true }
 axum = { workspace = true }
 tracing = { workspace = true }

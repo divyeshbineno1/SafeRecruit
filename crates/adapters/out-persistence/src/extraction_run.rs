@@ -32,13 +32,36 @@ pub struct PostgresExtractionRepo {
     pool: PgPool,
     clock: Arc<dyn Clock>,
     ids: Arc<dyn IdGenerator>,
+    /// Whether `persist_extraction` also writes the run's assertions/edges into the person-graph.
+    /// `true` for the P4 enrichment pipeline (the run is the graph write). `false` (`run_only`) for
+    /// the P6 live scan path, where the SCAN owns the person-graph write per (scan, node) — the run
+    /// row stays a content-idempotent provenance ledger, decoupled from the scan-contextual graph.
+    write_assertions: bool,
 }
 
 impl PostgresExtractionRepo {
-    /// Wire the repo over a connected pool + the determinism seams.
+    /// Wire the repo over a connected pool + the determinism seams (writes assertions — the P4 mode).
     #[must_use]
     pub fn new(pool: PgPool, clock: Arc<dyn Clock>, ids: Arc<dyn IdGenerator>) -> Self {
-        Self { pool, clock, ids }
+        Self {
+            pool,
+            clock,
+            ids,
+            write_assertions: true,
+        }
+    }
+
+    /// A run-ledger-only repo: records the `extraction_run` provenance row (content-idempotent) but
+    /// writes NO assertions/edges — the P6 live-scan materializer owns the per-(scan,node) graph
+    /// write, so it must not be swallowed by the run's content idempotency.
+    #[must_use]
+    pub fn run_only(pool: PgPool, clock: Arc<dyn Clock>, ids: Arc<dyn IdGenerator>) -> Self {
+        Self {
+            pool,
+            clock,
+            ids,
+            write_assertions: false,
+        }
     }
 }
 
@@ -79,32 +102,57 @@ impl ExtractionRepo for PostgresExtractionRepo {
         // One source row per run; the run + all its datums reference it.
         let source_id = self.ids.next_id();
         insert_source(&mut tx, tenant, source_id, &run.provenance, now).await?;
-        insert_run(&mut tx, tenant, run, source_id, &drift_key, now).await?;
+        // Concurrency-safe: `ON CONFLICT (tenant_id, drift_key) DO NOTHING` closes the race window
+        // between the SELECT above and this INSERT — a concurrent scan persisting the identical run
+        // no longer hard-errors on the UNIQUE constraint. 0 rows == we lost the race; re-read the
+        // winner's id and return `inserted:false` (the orphaned source row is harmless).
+        let inserted_run = insert_run(&mut tx, tenant, run, source_id, &drift_key, now).await?;
+        if inserted_run == 0 {
+            let winner: Uuid = sqlx::query_scalar(
+                "SELECT run_id FROM extraction_run WHERE tenant_id = $1 AND drift_key = $2",
+            )
+            .bind(tenant.0)
+            .bind(&drift_key)
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(map_sqlx)?;
+            tx.commit().await.map_err(map_sqlx)?;
+            return Ok(PersistOutcome {
+                run_id: domain::ExtractionRunId(winner),
+                inserted: false,
+            });
+        }
 
-        for rd in datums {
-            insert_run_datum(&mut tx, tenant, run.run_id.0, source_id, rd, now).await?;
-        }
-        for re in edges {
-            insert_run_edge(&mut tx, tenant, run.run_id.0, source_id, re, now).await?;
-        }
-        for (ordinal, r) in residual.iter().enumerate() {
-            insert_residual(&mut tx, tenant, run.run_id.0, ordinal as i32, r).await?;
-        }
-
-        // Recompute survivorship for each affected datum slice + edge group, deduped.
-        let mut seen_slices: BTreeSet<(&'static str, Uuid, String)> = BTreeSet::new();
-        for rd in datums {
-            let pred = predicate_of_field(&rd.datum.field);
-            let (sk, sid) = subject_parts(rd.datum.subject);
-            if seen_slices.insert((sk, sid, pred.clone())) {
-                rebuild_slice(&mut tx, tenant, rd.datum.subject, &pred).await?;
+        // Assertion/edge/residual writes + survivorship are the P4 graph-write path. In `run_only`
+        // mode the SCAN owns the person-graph write per (scan, node), so we record ONLY the run
+        // ledger row above and skip these — the content-idempotent run must never swallow a
+        // scan-contextual graph write (P6-E).
+        if self.write_assertions {
+            for rd in datums {
+                insert_run_datum(&mut tx, tenant, run.run_id.0, source_id, rd, now).await?;
             }
-        }
-        let mut seen_edges: BTreeSet<Uuid> = BTreeSet::new();
-        for re in edges {
-            let eid = edge_subject_id(tenant, &re.edge);
-            if seen_edges.insert(eid) {
-                rebuild_edge(&mut tx, tenant, eid).await?;
+            for re in edges {
+                insert_run_edge(&mut tx, tenant, run.run_id.0, source_id, re, now).await?;
+            }
+            for (ordinal, r) in residual.iter().enumerate() {
+                insert_residual(&mut tx, tenant, run.run_id.0, ordinal as i32, r).await?;
+            }
+
+            // Recompute survivorship for each affected datum slice + edge group, deduped.
+            let mut seen_slices: BTreeSet<(&'static str, Uuid, String)> = BTreeSet::new();
+            for rd in datums {
+                let pred = predicate_of_field(&rd.datum.field);
+                let (sk, sid) = subject_parts(rd.datum.subject);
+                if seen_slices.insert((sk, sid, pred.clone())) {
+                    rebuild_slice(&mut tx, tenant, rd.datum.subject, &pred).await?;
+                }
+            }
+            let mut seen_edges: BTreeSet<Uuid> = BTreeSet::new();
+            for re in edges {
+                let eid = edge_subject_id(tenant, &re.edge);
+                if seen_edges.insert(eid) {
+                    rebuild_edge(&mut tx, tenant, eid).await?;
+                }
             }
         }
 
@@ -165,6 +213,8 @@ fn span_verdict_str(datum: &Datum, verdict: SpanVerdict) -> &'static str {
     }
 }
 
+/// Insert the run ledger row idempotently. Returns rows affected: 1 == inserted, 0 == a concurrent
+/// scan already persisted the identical (tenant, drift_key) run (the caller re-reads the winner).
 async fn insert_run(
     conn: &mut PgConnection,
     tenant: TenantId,
@@ -172,19 +222,20 @@ async fn insert_run(
     source_id: Uuid,
     drift_key: &[u8],
     now: time::OffsetDateTime,
-) -> Result<(), RepoError> {
+) -> Result<u64, RepoError> {
     let stopped = run
         .stopped
         .as_ref()
         .map(serde_json::to_value)
         .transpose()
         .map_err(map_json)?;
-    sqlx::query(
+    let res = sqlx::query(
         "INSERT INTO extraction_run(run_id, tenant_id, source_id, raw_sha256, full_text_sha256, model, \
             model_version, system_fingerprint, prompt_id, prompt_sha256, schema_version, schema_sha256, \
             api_version, deployment, reasoning_effort, verbosity, chars_total, chars_mapped, \
             self_reported_complete, coverage_ratio, stopped_reason, drift_key, created_tx) \
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23)",
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23) \
+         ON CONFLICT (tenant_id, drift_key) DO NOTHING",
     )
     .bind(run.run_id.0)
     .bind(tenant.0)
@@ -212,7 +263,7 @@ async fn insert_run(
     .execute(conn)
     .await
     .map_err(map_sqlx)?;
-    Ok(())
+    Ok(res.rows_affected())
 }
 
 async fn insert_run_datum(

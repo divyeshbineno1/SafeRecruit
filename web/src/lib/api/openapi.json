@@ -38,7 +38,7 @@
         "type": "string"
       },
       "CreateScanRequest": {
-        "description": "`POST /scans` body. `root` is the candidate node to scan — P6 scans a PRE-IDENTIFIED candidate;\nthe name→candidate acquisition/resolution is the deferred S2 path.",
+        "description": "`POST /scans` body. `root` optionally pins a pre-identified candidate node (re-scan / promote);\nomit it to resolve the candidate LIVE from `name` (discovery → pick → scan). A deployment with\nno acquisition path wired rejects a root-less request with 400.",
         "properties": {
           "depth": {
             "description": "Recursion depth (0 = candidate only).",
@@ -47,13 +47,16 @@
             "type": "integer"
           },
           "name": {
-            "description": "The candidate name (recorded on the scan + `ScanStarted`).",
+            "description": "The candidate name (drives live root resolution; recorded on the scan + `ScanStarted`).",
             "type": "string"
           },
           "root": {
-            "description": "The candidate node id to seed the frontier from.",
+            "description": "The candidate node id to seed the frontier from; omit to resolve from `name`.",
             "format": "uuid",
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "sources": {
             "description": "The requested sources (e.g. `[\"public_web\"]`).",
@@ -65,7 +68,6 @@
         },
         "required": [
           "name",
-          "root",
           "sources"
         ],
         "type": "object"

@@ -6,8 +6,12 @@
 
 use std::sync::Arc;
 
-use application::{Actor, PersonGraphRepo, PolicyGate, ProfileGate, ScanCommand, ScanService};
-use domain::{Clock, Depth, IdGenerator, PolicyProfile, ScanBudget, ScanId, ScanOutcome, SourceId};
+use application::{
+    Actor, GraphMaterializer, PersonGraphRepo, PolicyGate, ProfileGate, ScanCommand, ScanService,
+};
+use domain::{
+    Clock, Depth, IdGenerator, PolicyProfile, ScanBudget, ScanId, ScanStopReason, SourceId,
+};
 use testkit::{
     AdaFixture, InMemoryAccessLog, InMemoryPersonGraphRepo, InMemoryReportRepo, InMemoryScanRepo,
     RecordingEventBus, SeqIdGenerator, TestClock, sample_provenance,
@@ -26,11 +30,11 @@ pub struct Harness {
 }
 
 impl Harness {
-    /// Start + run the scan, returning the persisted scan id and the terminal outcome.
-    pub async fn run(&self) -> (ScanId, ScanOutcome) {
+    /// Start + run the scan, returning the persisted scan id and the terminal reason.
+    pub async fn run(&self) -> (ScanId, ScanStopReason) {
         let scan_id = self.svc.start(&self.cmd).await.expect("start");
-        let outcome = self.svc.run(scan_id, &self.cmd).await.expect("run");
-        (scan_id, outcome)
+        let reason = self.svc.run(scan_id, &self.cmd).await.expect("run");
+        (scan_id, reason)
     }
 
     /// Start + run with an overridden depth/budget; returns the persisted scan id.
@@ -91,11 +95,12 @@ pub async fn harness(profile: PolicyProfile) -> Harness {
         access,
         clock,
         svc_ids,
+        Arc::new(GraphMaterializer),
     );
 
     let cmd = ScanCommand {
         tenant: fixture.tenant,
-        root: fixture.ada_id(),
+        root: Some(fixture.ada_id()),
         name: "Ada Lovelace".to_string(),
         depth: Depth(1),
         budget: ScanBudget(100),

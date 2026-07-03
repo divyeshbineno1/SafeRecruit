@@ -10,6 +10,7 @@ pub mod config;
 pub mod contract;
 pub mod enrichment;
 pub mod error;
+pub mod materialize;
 pub mod platform;
 pub mod policy;
 pub mod ports;
@@ -55,6 +56,10 @@ pub use search_service::{GoldenPersonView, ReindexOutcome, SearchService};
 pub use contract::{
     DatumContract, EdgeContract, GraphContract, GraphView, GraphViewNode, NodeContract, ReportRef,
     project_datums, render_graph_contract,
+};
+pub use materialize::{
+    AcquisitionMaterializer, GraphMaterializer, MaterializeConfig, MaterializeCtx,
+    NodeMaterializer, PipelineParts, RootResolution,
 };
 pub use ports::{
     EventBus, EventBusError, EventStream, ListScansQuery, ReportRepo, ReportVersion, ScanRecord,

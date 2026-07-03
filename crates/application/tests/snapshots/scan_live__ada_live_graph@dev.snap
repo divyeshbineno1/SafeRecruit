@@ -1,0 +1,304 @@
+---
+source: crates/application/tests/scan_live.rs
+expression: contract
+---
+{
+  "schema_version": 1,
+  "scan_id": "0174876e-8000-7000-8000-000000000000",
+  "root": "0174876e-8000-7000-8000-000000000001",
+  "nodes": [
+    {
+      "person_id": "0174876e-8000-7000-8000-000000000001",
+      "canonical_id": "0174876e-8000-7000-8000-000000000001",
+      "depth": 0,
+      "boundary": false,
+      "display": "Ada Lovelace",
+      "report": {
+        "report_id": "0174876e-8000-7000-8000-000000000002",
+        "version": 1
+      },
+      "data": [
+        {
+          "field": "employer",
+          "value": {
+            "text": "Analytical Engine Company"
+          },
+          "confidence": 0.85,
+          "provenance": {
+            "source_id": "public_web",
+            "source_url": "https://example.test/ada",
+            "source_authority": 50,
+            "captured_at": "2020-01-01T00:00:00Z",
+            "method": "public_web_fetch",
+            "extractor": {
+              "name": "llm.pass_a",
+              "version": 1
+            },
+            "confidence": 0.85,
+            "raw_sha256": "f8379a4bae01beeaafa8a1b43324a73b27184dfcca685d3af178311affcbc508",
+            "final_url": "https://example.test/ada",
+            "http_status": 200,
+            "content_type": "text/html"
+          },
+          "source_span": {
+            "start": 39,
+            "end": 64,
+            "quote": "Analytical Engine Company"
+          }
+        },
+        {
+          "field": "name",
+          "value": {
+            "text": "Ada Lovelace"
+          },
+          "confidence": 0.98,
+          "provenance": {
+            "source_id": "public_web",
+            "source_url": "https://example.test/ada",
+            "source_authority": 50,
+            "captured_at": "2020-01-01T00:00:00Z",
+            "method": "public_web_fetch",
+            "extractor": {
+              "name": "llm.pass_a",
+              "version": 1
+            },
+            "confidence": 0.98,
+            "raw_sha256": "f8379a4bae01beeaafa8a1b43324a73b27184dfcca685d3af178311affcbc508",
+            "final_url": "https://example.test/ada",
+            "http_status": 200,
+            "content_type": "text/html"
+          },
+          "source_span": {
+            "start": 0,
+            "end": 12,
+            "quote": "Ada Lovelace"
+          }
+        },
+        {
+          "field": "profile_url",
+          "value": {
+            "text": "https://example.test/ada"
+          },
+          "confidence": 0.95,
+          "provenance": {
+            "source_id": "public_web",
+            "source_url": "https://example.test/ada",
+            "source_authority": 50,
+            "captured_at": "2020-01-01T00:00:00Z",
+            "method": "public_web_fetch",
+            "extractor": {
+              "name": "scripted",
+              "version": 1
+            },
+            "confidence": 0.95,
+            "raw_sha256": "5021e624e752b001ce3e3846e8f158ed4aeb93a4c9a72fdb35a0c5b14a0eea84",
+            "final_url": "https://example.test/ada",
+            "http_status": 200,
+            "content_type": "text/html"
+          },
+          "source_span": null
+        },
+        {
+          "field": "religion",
+          "value": {
+            "text": "Anglican"
+          },
+          "confidence": 0.6,
+          "provenance": {
+            "source_id": "public_web",
+            "source_url": "https://example.test/ada",
+            "source_authority": 50,
+            "captured_at": "2020-01-01T00:00:00Z",
+            "method": "public_web_fetch",
+            "extractor": {
+              "name": "llm.pass_a",
+              "version": 1
+            },
+            "confidence": 0.6,
+            "raw_sha256": "f8379a4bae01beeaafa8a1b43324a73b27184dfcca685d3af178311affcbc508",
+            "final_url": "https://example.test/ada",
+            "http_status": 200,
+            "content_type": "text/html"
+          },
+          "source_span": {
+            "start": 153,
+            "end": 161,
+            "quote": "Anglican"
+          }
+        },
+        {
+          "field": "skill",
+          "value": {
+            "text": "mathematics"
+          },
+          "confidence": 0.75,
+          "provenance": {
+            "source_id": "public_web",
+            "source_url": "https://example.test/ada",
+            "source_authority": 50,
+            "captured_at": "2020-01-01T00:00:00Z",
+            "method": "public_web_fetch",
+            "extractor": {
+              "name": "llm.pass_a",
+              "version": 1
+            },
+            "confidence": 0.75,
+            "raw_sha256": "f8379a4bae01beeaafa8a1b43324a73b27184dfcca685d3af178311affcbc508",
+            "final_url": "https://example.test/ada",
+            "http_status": 200,
+            "content_type": "text/html"
+          },
+          "source_span": {
+            "start": 124,
+            "end": 135,
+            "quote": "mathematics"
+          }
+        },
+        {
+          "field": "title",
+          "value": {
+            "text": "mathematician"
+          },
+          "confidence": 0.9,
+          "provenance": {
+            "source_id": "public_web",
+            "source_url": "https://example.test/ada",
+            "source_authority": 50,
+            "captured_at": "2020-01-01T00:00:00Z",
+            "method": "public_web_fetch",
+            "extractor": {
+              "name": "llm.pass_a",
+              "version": 1
+            },
+            "confidence": 0.9,
+            "raw_sha256": "f8379a4bae01beeaafa8a1b43324a73b27184dfcca685d3af178311affcbc508",
+            "final_url": "https://example.test/ada",
+            "http_status": 200,
+            "content_type": "text/html"
+          },
+          "source_span": {
+            "start": 18,
+            "end": 31,
+            "quote": "mathematician"
+          }
+        },
+        {
+          "field": "university",
+          "value": {
+            "text": "University of London"
+          },
+          "confidence": 0.8,
+          "provenance": {
+            "source_id": "public_web",
+            "source_url": "https://example.test/ada",
+            "source_authority": 50,
+            "captured_at": "2020-01-01T00:00:00Z",
+            "method": "public_web_fetch",
+            "extractor": {
+              "name": "llm.pass_a",
+              "version": 1
+            },
+            "confidence": 0.8,
+            "raw_sha256": "f8379a4bae01beeaafa8a1b43324a73b27184dfcca685d3af178311affcbc508",
+            "final_url": "https://example.test/ada",
+            "http_status": 200,
+            "content_type": "text/html"
+          },
+          "source_span": {
+            "start": 85,
+            "end": 105,
+            "quote": "University of London"
+          }
+        }
+      ]
+    },
+    {
+      "person_id": "01802ba9-f400-7000-8000-000000000002",
+      "canonical_id": "01802ba9-f400-7000-8000-000000000002",
+      "depth": 1,
+      "boundary": false,
+      "display": "Charles Babbage",
+      "report": {
+        "report_id": "0174876e-8000-7000-8000-000000000003",
+        "version": 1
+      },
+      "data": [
+        {
+          "field": "capture",
+          "value": {
+            "unavailable": "not_found"
+          },
+          "confidence": 1.0,
+          "provenance": {
+            "source_id": "public_web",
+            "source_url": "connector:unregistered",
+            "source_authority": 0,
+            "captured_at": "2020-01-01T00:00:00Z",
+            "method": "public_web_fetch",
+            "extractor": {
+              "name": "materializer",
+              "version": 1
+            },
+            "confidence": 1.0
+          },
+          "source_span": null
+        },
+        {
+          "field": "name",
+          "value": {
+            "text": "Charles Babbage"
+          },
+          "confidence": 1.0,
+          "provenance": {
+            "source_id": "public_web",
+            "source_url": "https://example.test/ada",
+            "source_authority": 50,
+            "captured_at": "2020-01-01T00:00:00Z",
+            "method": "public_web_fetch",
+            "extractor": {
+              "name": "scripted",
+              "version": 1
+            },
+            "confidence": 1.0,
+            "raw_sha256": "f8379a4bae01beeaafa8a1b43324a73b27184dfcca685d3af178311affcbc508",
+            "final_url": "https://example.test/ada",
+            "http_status": 200,
+            "content_type": "text/html"
+          },
+          "source_span": null
+        }
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "id": "01802ba9-f400-7000-8000-000000000009",
+      "from": "0174876e-8000-7000-8000-000000000001",
+      "to": "01802ba9-f400-7000-8000-000000000002",
+      "relation": {
+        "other": "collaborated"
+      },
+      "directed": false,
+      "confidence": 0.7,
+      "provenance": {
+        "source_id": "public_web",
+        "source_url": "https://example.test/ada",
+        "source_authority": 50,
+        "captured_at": "2020-01-01T00:00:00Z",
+        "method": "public_web_fetch",
+        "extractor": {
+          "name": "llm.pass_b",
+          "version": 1
+        },
+        "confidence": 0.7,
+        "raw_sha256": "f8379a4bae01beeaafa8a1b43324a73b27184dfcca685d3af178311affcbc508",
+        "final_url": "https://example.test/ada",
+        "http_status": 200,
+        "content_type": "text/html"
+      }
+    }
+  ],
+  "stopped": {
+    "kind": "Completed"
+  }
+}

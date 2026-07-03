@@ -276,6 +276,88 @@ async fn run_count(pool: &PgPool, tenant: TenantId) -> i64 {
         .expect("count")
 }
 
+/// Count a tenant's assertion rows joined to an extraction run.
+async fn run_assertion_count(pool: &PgPool, tenant: TenantId) -> i64 {
+    let mut conn = tenant_conn(pool, tenant).await;
+    sqlx::query_scalar("SELECT count(*) FROM assertion WHERE tenant_id = $1 AND run_id IS NOT NULL")
+        .bind(tenant.0)
+        .fetch_one(&mut *conn)
+        .await
+        .expect("count")
+}
+
+/// P6-E: `run_only` records the extraction_run provenance row but writes NO assertions — the live
+/// scan materializer owns the per-(scan,node) person-graph write, so the content-idempotent run
+/// must not double-write (or, on a re-scan, swallow) the graph.
+#[tokio::test]
+async fn run_only_records_the_run_but_writes_no_assertions() {
+    let (_c, url) = fresh_db().await;
+    let pool = connect_retry(&url).await;
+    let repo = PostgresExtractionRepo::run_only(pool.clone(), clock(), ids());
+    let t = TenantId(uuid::Uuid::from_u128(0xE1));
+
+    let datums = [run_datum(t, 0xD1, "rust")];
+    let out = repo
+        .persist_extraction(t, &record(0x100, reasoning_drift()), &datums, &[], &[])
+        .await
+        .expect("persist");
+    assert!(out.inserted, "the run ledger row is recorded");
+    assert_eq!(run_count(&pool, t).await, 1, "one run row");
+    assert_eq!(
+        run_assertion_count(&pool, t).await,
+        0,
+        "run_only writes NO assertions (the scan owns the graph write)"
+    );
+}
+
+/// P6-E fix (H): a concurrent scan persisting the IDENTICAL run (same drift key) must not hard-error
+/// on the UNIQUE constraint — `ON CONFLICT DO NOTHING` + re-read yields `inserted:false`, idempotent
+/// under concurrency. Two overlapping transactions race the same drift key here.
+#[tokio::test]
+async fn concurrent_identical_runs_do_not_error_on_the_unique_constraint() {
+    let (_c, url) = fresh_db().await;
+    let pool = connect_retry(&url).await;
+    let repo = std::sync::Arc::new(PostgresExtractionRepo::run_only(
+        pool.clone(),
+        clock(),
+        ids(),
+    ));
+    let t = TenantId(uuid::Uuid::from_u128(0xE2));
+
+    // Two futures persisting the same drift key concurrently.
+    let (r1, r2) = tokio::join!(
+        {
+            let repo = repo.clone();
+            async move {
+                repo.persist_extraction(t, &record(0x100, reasoning_drift()), &[], &[], &[])
+                    .await
+            }
+        },
+        {
+            let repo = repo.clone();
+            async move {
+                repo.persist_extraction(t, &record(0x200, reasoning_drift()), &[], &[], &[])
+                    .await
+            }
+        },
+    );
+    let o1 = r1.expect("first persist did not error");
+    let o2 = r2.expect("second persist did not error (race must not violate UNIQUE)");
+    assert_ne!(
+        o1.inserted, o2.inserted,
+        "exactly one insert wins; the other is idempotent inserted:false"
+    );
+    assert_eq!(
+        o1.run_id, o2.run_id,
+        "both resolve to the one winning run id"
+    );
+    assert_eq!(
+        run_count(&pool, t).await,
+        1,
+        "a single run row survives the race"
+    );
+}
+
 // Silence the unused `connect` import when the file is only compile-checked without Docker.
 #[allow(dead_code)]
 fn _uses_connect() {

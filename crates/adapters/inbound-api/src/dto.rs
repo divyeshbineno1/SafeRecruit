@@ -6,14 +6,16 @@ use std::collections::BTreeMap;
 use serde::Deserialize;
 use uuid::Uuid;
 
-/// `POST /scans` body. `root` is the candidate node to scan — P6 scans a PRE-IDENTIFIED candidate;
-/// the name→candidate acquisition/resolution is the deferred S2 path.
+/// `POST /scans` body. `root` optionally pins a pre-identified candidate node (re-scan / promote);
+/// omit it to resolve the candidate LIVE from `name` (discovery → pick → scan). A deployment with
+/// no acquisition path wired rejects a root-less request with 400.
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
 pub struct CreateScanRequest {
-    /// The candidate name (recorded on the scan + `ScanStarted`).
+    /// The candidate name (drives live root resolution; recorded on the scan + `ScanStarted`).
     pub name: String,
-    /// The candidate node id to seed the frontier from.
-    pub root: Uuid,
+    /// The candidate node id to seed the frontier from; omit to resolve from `name`.
+    #[serde(default)]
+    pub root: Option<Uuid>,
     /// Recursion depth (0 = candidate only).
     #[serde(default)]
     pub depth: u16,

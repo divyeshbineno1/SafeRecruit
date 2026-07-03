@@ -1,7 +1,9 @@
 //! `InMemoryExtractionRepo` — the offline reference `ExtractionRepo` for the golden + example. Mirrors
 //! the Postgres adapter's idempotency semantics: a run whose COALESCE'd drift key (a `None`
 //! model_version folded to `<none>`) already exists returns the existing run id with `inserted:
-//! false` and persists nothing. Datums/edges/residual are held for optional inspection.
+//! false` and persists nothing. Datums/edges/residual are held for optional inspection but the fake
+//! never writes a person-graph — like `PostgresExtractionRepo::run_only`, and like the P6 live-scan
+//! path where the SCAN owns the per-(scan,node) person-graph write.
 
 use std::collections::BTreeMap;
 use std::sync::Mutex;
@@ -12,7 +14,7 @@ use application::{
 use async_trait::async_trait;
 use domain::{ExtractionRunId, Residual, TenantId};
 
-/// An in-memory idempotent extraction store.
+/// An in-memory idempotent extraction-run recorder (run ledger only — no graph side effects).
 #[derive(Default)]
 pub struct InMemoryExtractionRepo {
     runs: Mutex<BTreeMap<(uuid::Uuid, String), ExtractionRunId>>,

@@ -16,8 +16,7 @@ use application::{
 use async_trait::async_trait;
 use domain::{
     Clock, Confidence, Depth, Edge, EdgeId, IdGenerator, PersonId, PolicyProfile, Relation,
-    ScanBudget, ScanEvent, ScanId, ScanOutcome, ScanStopReason, SourceId, StoppedReason, TenantId,
-    Timestamp, ValidInterval,
+    ScanBudget, ScanEvent, ScanId, ScanStopReason, SourceId, TenantId, Timestamp, ValidInterval,
 };
 use scan_common::harness;
 use testkit::{
@@ -54,9 +53,13 @@ impl ReportRepo for FailingReportRepo {
 #[tokio::test]
 async fn dev_expands_the_whole_cohort_and_reports_each() {
     let h = harness(PolicyProfile::Dev).await;
-    let (scan_id, outcome) = h.run().await;
+    let (scan_id, reason) = h.run().await;
 
-    assert_eq!(outcome, ScanOutcome::Completed, "dev drains to completion");
+    assert_eq!(
+        reason,
+        ScanStopReason::Completed,
+        "dev drains to completion"
+    );
 
     let evs = h.bus.recorded();
     assert_eq!(
@@ -150,13 +153,10 @@ async fn dev_expands_the_whole_cohort_and_reports_each() {
 #[tokio::test]
 async fn compliant_gates_expansion_with_an_explicit_non_silent_stop() {
     let h = harness(PolicyProfile::Compliant).await;
-    let (_scan_id, outcome) = h.run().await;
+    let (_scan_id, reason) = h.run().await;
 
     assert!(
-        matches!(
-            outcome,
-            ScanOutcome::Stopped(StoppedReason::AssociateExpansionGated { .. })
-        ),
+        matches!(reason, ScanStopReason::PolicyGated { .. }),
         "compliant gates recursion"
     );
 
@@ -237,10 +237,11 @@ async fn run_emits_an_error_terminal_when_orchestration_fails() {
         Arc::new(InMemoryAccessLog::new()),
         clock,
         svc_ids,
+        Arc::new(application::GraphMaterializer),
     );
     let cmd = ScanCommand {
         tenant: fixture.tenant,
-        root: fixture.ada_id(),
+        root: Some(fixture.ada_id()),
         name: "Ada".to_string(),
         depth: Depth(0),
         budget: ScanBudget(10),
@@ -328,10 +329,11 @@ async fn graph_includes_the_depth_cap_boundary_layer() {
         Arc::new(InMemoryAccessLog::new()),
         clock,
         svc_ids,
+        Arc::new(application::GraphMaterializer),
     );
     let cmd = ScanCommand {
         tenant,
-        root: ada,
+        root: Some(ada),
         name: "Ada".to_string(),
         depth: Depth(1),
         budget: ScanBudget(100),
@@ -339,12 +341,9 @@ async fn graph_includes_the_depth_cap_boundary_layer() {
         actor: Actor::new("r"),
     };
     let scan_id = svc.start(&cmd).await.unwrap();
-    let outcome = svc.run(scan_id, &cmd).await.unwrap();
+    let reason = svc.run(scan_id, &cmd).await.unwrap();
     assert!(
-        matches!(
-            outcome,
-            ScanOutcome::Stopped(StoppedReason::DepthReached { .. })
-        ),
+        matches!(reason, ScanStopReason::DepthReached { .. }),
         "depth-capped"
     );
 

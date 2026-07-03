@@ -116,7 +116,7 @@ pub async fn post_scans(
         .map_err(|_| ApiError::invalid_request("a source id must be non-empty"))?;
     let cmd = ScanCommand {
         tenant,
-        root: PersonId(req.root),
+        root: req.root.map(PersonId),
         name: req.name,
         depth: Depth(req.depth),
         budget: ScanBudget(DEFAULT_BUDGET),

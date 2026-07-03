@@ -222,3 +222,201 @@ impl SourceConnector for FakeSourceConnector {
         }))
     }
 }
+
+/// One scripted fetch target.
+#[derive(Clone)]
+pub enum ScriptedPage {
+    /// A 200 capture of this body.
+    Body(Vec<u8>),
+    /// An explicit unavailability.
+    Unavailable(FetchUnavailableReason),
+}
+
+/// A candidate script row: `(display, url, confidence)`.
+pub type CandidateSpec = (String, String, f64);
+
+/// A fully-scripted `SourceConnector` for the LIVE scan path: `search` answers from a
+/// name→candidates table (casefolded), `fetch` from a url→page table. Deterministic under the
+/// injected ctx seams; everything captured lands in the shared `RawStore` (provenance-tagged).
+pub struct ScriptedConnector {
+    store: Arc<dyn RawStore>,
+    candidates: BTreeMap<String, Vec<CandidateSpec>>,
+    pages: BTreeMap<String, ScriptedPage>,
+    search_unavailable: Option<FetchUnavailableReason>,
+}
+
+impl ScriptedConnector {
+    /// An empty script (no candidates anywhere, every fetch a 404).
+    #[must_use]
+    pub fn new(store: Arc<dyn RawStore>) -> Self {
+        Self {
+            store,
+            candidates: BTreeMap::new(),
+            pages: BTreeMap::new(),
+            search_unavailable: None,
+        }
+    }
+
+    /// Script the candidates returned for a (casefolded) name.
+    #[must_use]
+    pub fn with_candidates(mut self, name: &str, candidates: Vec<CandidateSpec>) -> Self {
+        self.candidates.insert(casefold(name), candidates);
+        self
+    }
+
+    /// Script one fetch target.
+    #[must_use]
+    pub fn with_page(mut self, url: &str, page: ScriptedPage) -> Self {
+        self.pages.insert(url.to_string(), page);
+        self
+    }
+
+    /// Force EVERY discovery to be unavailable (the `SourceUnavailable` terminal path).
+    #[must_use]
+    pub fn with_search_unavailable(mut self, reason: FetchUnavailableReason) -> Self {
+        self.search_unavailable = Some(reason);
+        self
+    }
+
+    fn provenance(
+        &self,
+        ctx: &FetchContext,
+        url: &str,
+        raw_sha: Option<Sha256Digest>,
+    ) -> Provenance {
+        Provenance {
+            source_id: SourceKind::PublicWeb.source_id(),
+            source_url: SourceUrl::new(url).expect("non-empty url"),
+            source_authority: SourceAuthority(50),
+            captured_at: Timestamp::new(ctx.clock.now()),
+            method: CaptureMethod::PublicWebFetch,
+            extractor: domain::Extractor {
+                name: "scripted".to_string(),
+                version: domain::ExtractorVersion(1),
+            },
+            confidence: Confidence::certain(),
+            raw_sha256: raw_sha,
+            final_url: Some(url.to_string()),
+            http_status: Some(if raw_sha.is_some() { 200 } else { 503 }),
+            content_type: Some("text/html".to_string()),
+        }
+    }
+
+    async fn put(
+        &self,
+        bytes: &[u8],
+        url: &str,
+        ctx: &FetchContext,
+        content_type: &str,
+    ) -> Result<RawRef, AcquisitionError> {
+        let meta = RawMeta {
+            content_type: Some(content_type.into()),
+            bytes_len: bytes.len() as u64,
+            fetched_final_url: url.to_string(),
+            http_status: 200,
+            captured_at: Timestamp::new(ctx.clock.now()),
+            method: CaptureMethod::PublicWebFetch,
+            source_id: SourceKind::PublicWeb.source_id(),
+            tenant_id: ctx.tenant_id,
+        };
+        self.store
+            .put(bytes, &meta)
+            .await
+            .map_err(|e| AcquisitionError::Transport(e.to_string()))
+    }
+}
+
+fn casefold(s: &str) -> String {
+    s.trim().to_lowercase()
+}
+
+#[async_trait]
+impl SourceConnector for ScriptedConnector {
+    fn source(&self) -> SourceKind {
+        SourceKind::PublicWeb
+    }
+
+    async fn search(
+        &self,
+        query: &SearchQuery,
+        ctx: &FetchContext,
+    ) -> Result<SearchOutcome, AcquisitionError> {
+        if let Some(reason) = &self.search_unavailable {
+            return Ok(SearchOutcome::Unavailable(Unavailable {
+                reason: reason.clone(),
+                provenance: self.provenance(ctx, "https://searxng.test/search", None),
+                retryable: true,
+            }));
+        }
+        let specs = self
+            .candidates
+            .get(&casefold(query.name.as_str()))
+            .cloned()
+            .unwrap_or_default();
+        let raw = self
+            .put(
+                b"{\"results\":[]}",
+                "https://searxng.test/search",
+                ctx,
+                "application/json",
+            )
+            .await?;
+        let candidates = specs
+            .into_iter()
+            .map(|(display, url, conf)| {
+                // The discovery evidence carries the MATCH confidence, not blanket certainty.
+                let mut provenance = self.provenance(ctx, &url, Some(raw.sha256));
+                provenance.confidence = Confidence::clamp(conf);
+                domain::IdentityCandidate {
+                    display,
+                    platform: domain::Platform::PublicWeb,
+                    handle: None,
+                    provenance,
+                    url,
+                    confidence: Confidence::clamp(conf),
+                }
+            })
+            .collect();
+        Ok(SearchOutcome::Candidates(candidates, raw))
+    }
+
+    async fn fetch(
+        &self,
+        target: &FetchTarget,
+        ctx: &FetchContext,
+    ) -> Result<FetchOutcome, AcquisitionError> {
+        match self.pages.get(&target.url) {
+            Some(ScriptedPage::Body(bytes)) => {
+                let raw = self.put(bytes, &target.url, ctx, "text/html").await?;
+                let text = String::from_utf8_lossy(bytes).to_string();
+                let full_text = FullText {
+                    raw_sha256: raw.sha256,
+                    full_text_sha256: sha256_digest(text.as_bytes()),
+                    byte_len: text.len() as u64,
+                    lang: Some(Lang("en".into())),
+                    full_text: text,
+                };
+                self.store
+                    .put_full_text(&full_text)
+                    .await
+                    .map_err(|e| AcquisitionError::Transport(e.to_string()))?;
+                Ok(FetchOutcome::Captured(RawCapture {
+                    provenance: self.provenance(ctx, &target.url, Some(raw.sha256)),
+                    raw,
+                    full_text,
+                    datums: Vec::new(),
+                }))
+            }
+            Some(ScriptedPage::Unavailable(reason)) => Ok(FetchOutcome::Unavailable(Unavailable {
+                reason: reason.clone(),
+                provenance: self.provenance(ctx, &target.url, None),
+                retryable: false,
+            })),
+            None => Ok(FetchOutcome::Unavailable(Unavailable {
+                reason: FetchUnavailableReason::HttpStatus { status: 404 },
+                provenance: self.provenance(ctx, &target.url, None),
+                retryable: false,
+            })),
+        }
+    }
+}
