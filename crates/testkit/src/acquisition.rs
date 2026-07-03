@@ -373,6 +373,7 @@ impl SourceConnector for ScriptedConnector {
                     handle: None,
                     provenance,
                     url,
+                    summary: None,
                     confidence: Confidence::clamp(conf),
                 }
             })

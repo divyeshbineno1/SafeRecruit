@@ -48,6 +48,10 @@ pub struct IdentityCandidate {
     /// The candidate URL (validated by the adapter; a string here since `url` is not on the domain
     /// allowlist).
     pub url: String,
+    /// The search-engine result snippet, if any. Search engines pre-render SPAs and index the
+    /// hydrated text, so the snippet is often the only JS-free view of the person (and of walled
+    /// socials like LinkedIn/Instagram) — first-class extraction evidence, not just a preview.
+    pub summary: Option<String>,
     /// Discovery confidence.
     pub confidence: Confidence,
     /// Recording seam.

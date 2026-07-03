@@ -143,11 +143,16 @@ fn to_candidate(
     // Deterministic bounded confidence from the SearXNG relevance score: [0,inf) -> [0.3, 0.9).
     let s = seed.score.max(0.0);
     let confidence = Confidence::clamp(0.3 + (s / (s + 1.0)) * 0.6);
+    let summary = {
+        let c = seed.content.trim();
+        (!c.is_empty()).then(|| c.to_string())
+    };
     IdentityCandidate {
         display,
         platform: platform_of_host(&host),
         handle: None,
         url: seed.url.clone(),
+        summary,
         confidence,
         provenance: capture_provenance(
             ctx.clock.now(),

@@ -121,6 +121,7 @@ fn scan_report_envelope_shape() {
             platform: Platform::LinkedIn,
             handle: None,
             url: "https://linkedin.com/in/ada".into(),
+            summary: None,
             confidence: Confidence::clamp(0.75),
             provenance: prov(true),
         }],

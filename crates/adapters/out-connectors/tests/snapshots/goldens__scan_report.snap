@@ -11,6 +11,7 @@ expression: report
       "platform": "linked_in",
       "handle": null,
       "url": "https://linkedin.com/in/ada",
+      "summary": null,
       "confidence": 0.75,
       "provenance": {
         "source_id": "public_web",

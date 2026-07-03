@@ -17,8 +17,8 @@ use async_trait::async_trait;
 use domain::{
     Confidence, Datum, DatumId, DatumValue, EntityKind, ExtractedEntity, FetchContext,
     FetchOutcome, FetchTarget, Field, IdentityCandidate, LocalId, Person, PersonId, PersonName,
-    Platform, Polarity, Provenance, RawCapture, ScanId, SearchOutcome, SearchQuery, SourceId,
-    SubjectKey, SubjectRef, TenantId, Unavailable, ValidInterval, subject_key,
+    Platform, Polarity, Provenance, RawCapture, ScanId, SearchOutcome, SearchQuery, Sha256Digest,
+    SourceId, SubjectKey, SubjectRef, TenantId, Unavailable, ValidInterval, subject_key,
 };
 
 use crate::enrichment::{EnrichmentInput, EnrichmentOutcome, EnrichmentPipeline, PipelineConfig};
@@ -32,6 +32,8 @@ use crate::scan_service::ScanError;
 pub const PROFILE_URL_FIELD: &str = "profile_url";
 /// The wire predicate under which an unavailable capture/discovery is recorded (absence ≠ clean).
 pub const CAPTURE_FIELD: &str = "capture";
+/// The wire predicate under which a discovery (search-engine) snippet is recorded as bio evidence.
+pub const SUMMARY_FIELD: &str = "summary";
 
 /// The per-scan context a materializer works under.
 #[derive(Clone, Debug)]
@@ -330,6 +332,24 @@ impl AcquisitionMaterializer {
             )
             .await?;
         }
+        // The search-engine snippet is JS-free pre-rendered evidence (bio, affiliations, often the
+        // only view of walled socials) — record it under its OWN `summary` predicate so it survives
+        // alongside (not colliding with) the page-extracted `bio`, preserving signals the page meta
+        // may lack (e.g. education).
+        if let Some(summary) = &candidate.summary {
+            let s = summary.trim();
+            if s.len() > 12 {
+                self.write_datum(
+                    ctx,
+                    person,
+                    Field::Other(SUMMARY_FIELD.into()),
+                    DatumValue::Text(s.to_string()),
+                    candidate.confidence,
+                    candidate.provenance.clone(),
+                )
+                .await?;
+            }
+        }
         Ok(())
     }
 
@@ -464,6 +484,7 @@ impl AcquisitionMaterializer {
         node: PersonId,
         url: &str,
         source: &SourceId,
+        discovery: Option<&str>,
     ) -> Result<(), ScanError> {
         // Never silently substitute a different connector: the recorded source came from a
         // start()-validated request, so a missing connector is a surfaced `unavailable`, not a
@@ -489,7 +510,7 @@ impl AcquisitionMaterializer {
             .await
             .map_err(|e| ScanError::Acquisition(e.to_string()))?
         {
-            FetchOutcome::Captured(cap) => self.extract(ctx, node, &cap).await,
+            FetchOutcome::Captured(cap) => self.extract(ctx, node, &cap, discovery).await,
             FetchOutcome::Unavailable(u) => self.write_unavailable(ctx, node, &u).await,
         }
     }
@@ -503,12 +524,21 @@ impl AcquisitionMaterializer {
         ctx: &MaterializeCtx,
         node: PersonId,
         cap: &RawCapture,
+        discovery: Option<&str>,
     ) -> Result<(), ScanError> {
+        // Extract over EVERY captured signal, not the body text alone. A JS-rendered SPA returns a
+        // near-empty body, but its structured metadata (OpenGraph / `<meta description>` / JSON-LD,
+        // already parsed by the connector into `cap.datums`) and the search-engine snippet carry the
+        // real bio — search engines render the SPA for us. (Empirically + research-validated: the
+        // rich data was in the meta + SERP snippet, never behind JS, so a headless browser is not
+        // the fix here. See `evidence_text`.)
+        let combined = evidence_text(cap, discovery);
+        let full_text_sha256 = sha256_of(&combined);
         let input = EnrichmentInput {
             tenant_id: ctx.tenant,
             raw_sha256: cap.raw.sha256,
-            full_text: Arc::from(cap.full_text.full_text.as_str()),
-            full_text_sha256: cap.full_text.full_text_sha256,
+            full_text: Arc::from(combined.as_str()),
+            full_text_sha256,
             lang: cap.full_text.lang.clone(),
             source_id: cap.provenance.source_id.clone(),
             base_provenance: cap.provenance.clone(),
@@ -739,8 +769,11 @@ impl NodeMaterializer for AcquisitionMaterializer {
             self.remember(ctx, Self::display_key(name), node);
         }
 
-        // Fetch targets: recorded profile URLs first; else discover by name.
-        let mut targets: Vec<(String, SourceId)> = golden_urls(&golden);
+        // Fetch targets (url, source, discovery snippet): recorded profile URLs first; else discover.
+        let mut targets: Vec<(String, SourceId, Option<String>)> = golden_urls(&golden)
+            .into_iter()
+            .map(|(u, s)| (u, s, None))
+            .collect();
         targets.truncate(self.cfg.max_captures_per_node);
         if targets.is_empty() {
             let Some(name) = display else {
@@ -751,7 +784,10 @@ impl NodeMaterializer for AcquisitionMaterializer {
                 Discovery::Found { candidate, source } => {
                     self.seed_candidate_keys(ctx, node, &candidate);
                     self.write_candidate_evidence(ctx, node, &candidate).await?;
-                    targets.push((candidate.url.clone(), source));
+                    // The search-engine snippet is often the only JS-free view of the person (and of
+                    // walled socials) — feed it to the extractor alongside the page's metadata.
+                    let snippet = candidate.summary.clone();
+                    targets.push((candidate.url.clone(), source, snippet));
                 }
                 Discovery::NotFound => {
                     return self.write_not_found(ctx, node).await;
@@ -763,8 +799,9 @@ impl NodeMaterializer for AcquisitionMaterializer {
             }
         }
 
-        for (url, source) in targets {
-            self.capture_and_extract(ctx, node, &url, &source).await?;
+        for (url, source, snippet) in targets {
+            self.capture_and_extract(ctx, node, &url, &source, snippet.as_deref())
+                .await?;
         }
         Ok(())
     }
@@ -810,10 +847,171 @@ fn golden_urls(golden: &[GoldenDatum]) -> Vec<(String, SourceId)> {
     urls.into_iter().map(|(_, url, src)| (url, src)).collect()
 }
 
+/// Assemble the LLM extraction evidence from EVERY captured signal — an optional search-engine
+/// snippet, the connector's structured metadata (`cap.datums`: OpenGraph / `<meta description>` /
+/// JSON-LD), and the parsed body — so a JS-rendered SPA (empty body, rich meta) still yields real
+/// data. Deterministic order; blank parts dropped. This is the acquisition-coverage fix: extracting
+/// over the body text alone silently loses the highest-value sources (SEO metadata + SERP snippets
+/// for walled socials), where search engines have already rendered the JS for us.
+fn evidence_text(cap: &RawCapture, discovery: Option<&str>) -> String {
+    let mut parts: Vec<String> = Vec::new();
+    if let Some(s) = discovery {
+        let s = s.trim();
+        if !s.is_empty() {
+            parts.push(s.to_string());
+        }
+    }
+    for d in &cap.datums {
+        if let Some(t) = meta_prose(&d.value) {
+            parts.push(t);
+        }
+    }
+    let body = cap.full_text.full_text.trim();
+    if !body.is_empty() {
+        parts.push(body.to_string());
+    }
+    parts.join("\n\n")
+}
+
+/// Keep a prose metadata value (a bio sentence the LLM can decompose); drop image paths, bare urls,
+/// and tiny tokens (og:image, twitter:card, etc.).
+fn meta_prose(v: &DatumValue) -> Option<String> {
+    let t = match v {
+        DatumValue::Text(t) => t.as_str(),
+        DatumValue::Normalized { normalized, .. } => normalized.as_str(),
+        DatumValue::Unavailable(_) => return None,
+    }
+    .trim();
+    (t.len() > 12 && t.contains(' ') && !t.starts_with('/') && !t.starts_with("http"))
+        .then(|| t.to_string())
+}
+
+/// The content address of an extraction text (drives the extraction-run idempotency key).
+fn sha256_of(s: &str) -> Sha256Digest {
+    use sha2::{Digest, Sha256};
+    Sha256Digest::from_bytes(Sha256::digest(s.as_bytes()).into())
+}
+
 /// A short, non-PII note for an unavailability (the snake_case datum reason).
 fn unavailable_note(u: &Unavailable) -> String {
     serde_json::to_value(u.reason.to_datum_reason())
         .ok()
         .and_then(|v| v.as_str().map(str::to_string))
         .unwrap_or_else(|| "unavailable".to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use domain::value::datum::ValidInterval;
+    use domain::{
+        CaptureMethod, Extractor, ExtractorVersion, FullText, RawRef, SourceUrl, Timestamp,
+    };
+    use time::macros::datetime;
+
+    fn prov() -> Provenance {
+        Provenance {
+            source_id: SourceId::new("public_web").unwrap(),
+            source_url: SourceUrl::new("https://example.test").unwrap(),
+            source_authority: domain::SourceAuthority(50),
+            captured_at: Timestamp::new(datetime!(2020-01-01 0:00 UTC)),
+            method: CaptureMethod::PublicWebFetch,
+            extractor: Extractor {
+                name: "structured_meta".into(),
+                version: ExtractorVersion(1),
+            },
+            confidence: Confidence::certain(),
+            raw_sha256: None,
+            final_url: None,
+            http_status: None,
+            content_type: None,
+        }
+    }
+
+    fn meta_datum(field: Field, value: &str) -> Datum {
+        Datum {
+            id: DatumId(uuid::Uuid::from_u128(9)),
+            tenant: TenantId(uuid::Uuid::from_u128(1)),
+            subject: SubjectRef::Person(PersonId(uuid::Uuid::from_u128(2))),
+            field,
+            value: DatumValue::Text(value.to_string()),
+            polarity: Polarity::Asserted,
+            confidence: Confidence::certain(),
+            provenance: prov(),
+            source_span: None,
+            valid_time: ValidInterval {
+                from: Timestamp::new(datetime!(2020-01-01 0:00 UTC)),
+                to: None,
+            },
+        }
+    }
+
+    fn cap(body: &str, datums: Vec<Datum>) -> RawCapture {
+        RawCapture {
+            raw: RawRef {
+                sha256: sha256_of("raw"),
+                bytes_len: 0,
+                content_type: None,
+            },
+            full_text: FullText {
+                raw_sha256: sha256_of("raw"),
+                full_text: body.to_string(),
+                full_text_sha256: sha256_of(body),
+                lang: None,
+                byte_len: body.len() as u64,
+            },
+            datums,
+            provenance: prov(),
+        }
+    }
+
+    // The acquisition-coverage fix (verified live on "Divyesh Bine"): the LLM must see the SERP
+    // snippet + the page's structured metadata, not the (SPA-empty) body alone.
+    #[test]
+    fn evidence_text_unions_snippet_meta_and_body_and_filters_noise() {
+        let datums = vec![
+            meta_datum(
+                Field::Other("og:description".into()),
+                "Software Engineer @ DigitalFence. Two-time founder.",
+            ),
+            meta_datum(Field::Other("og:image".into()), "/og-image.png"), // noise: dropped
+        ];
+        let text = evidence_text(
+            &cap("Divyesh Bine — Portfolio", datums),
+            Some("Final-year CS at Osmania University"),
+        );
+        assert!(
+            text.contains("Osmania University"),
+            "SERP snippet included: {text}"
+        );
+        assert!(text.contains("DigitalFence"), "structured meta included");
+        assert!(text.contains("Portfolio"), "body included");
+        assert!(
+            !text.contains("og-image.png"),
+            "image path filtered as non-prose"
+        );
+    }
+
+    #[test]
+    fn evidence_text_falls_back_to_body_when_no_meta_or_snippet() {
+        // The seeded-graph path (no structured meta, no snippet) is byte-unchanged: body only.
+        let text = evidence_text(&cap("just the body", Vec::new()), None);
+        assert_eq!(text, "just the body");
+    }
+
+    #[test]
+    fn meta_prose_keeps_bios_drops_urls_and_tokens() {
+        assert!(meta_prose(&DatumValue::Text("Software Engineer @ DigitalFence".into())).is_some());
+        assert!(meta_prose(&DatumValue::Text("/og-image.png".into())).is_none());
+        assert!(meta_prose(&DatumValue::Text("https://x.test/a".into())).is_none());
+        assert!(meta_prose(&DatumValue::Text("summary".into())).is_none()); // no space, short
+        assert_eq!(
+            meta_prose(&DatumValue::Normalized {
+                raw: "R".into(),
+                normalized: "final year student".into()
+            })
+            .as_deref(),
+            Some("final year student")
+        );
+    }
 }
