@@ -1,7 +1,15 @@
 /target
 **/*.rs.bk
 *.pdb
+# Secrets/config: only `.env.example` is committed; the real `.env` is never.
 .env
+.env.*
+!.env.example
 .DS_Store
+# Local capture-raw store written by the api/cli at runtime.
+.saferecruit-raw/
+# Frontend (P7) build/deps.
+/web/node_modules
+/web/.next
 # insta review artifacts (accepted snapshots ARE committed; pending ones are not)
 **/*.snap.new
