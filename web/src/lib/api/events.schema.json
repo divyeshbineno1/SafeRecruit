@@ -1,0 +1,435 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "definitions": {
+    "MergeRouting": {
+      "description": "Mirror of `domain::MergeRouting`.",
+      "enum": [
+        "auto_merge",
+        "review_required",
+        "no_merge"
+      ],
+      "type": "string"
+    },
+    "NeighborRef": {
+      "description": "Mirror of `domain::NeighborRef`.",
+      "properties": {
+        "boundary": {
+          "type": "boolean"
+        },
+        "canonical_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "person_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "boundary",
+        "canonical_id",
+        "person_id"
+      ],
+      "type": "object"
+    },
+    "PolicyProfile": {
+      "description": "Mirror of `domain::PolicyProfile` (lowercase on the wire).",
+      "enum": [
+        "dev",
+        "compliant",
+        "prod"
+      ],
+      "type": "string"
+    },
+    "Rfc3339": {
+      "format": "date-time",
+      "type": "string"
+    },
+    "ScanStopReason": {
+      "description": "Mirror of `domain::ScanStopReason` — the exhaustive, non-silent terminal union. `kind`-tagged (NOT `type`), snake_case fields; `http_status` serializes as an explicit `null` when absent (no skip on the domain field).",
+      "oneOf": [
+        {
+          "properties": {
+            "kind": {
+              "enum": [
+                "Completed"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "depth": {
+              "format": "uint16",
+              "minimum": 0.0,
+              "type": "integer"
+            },
+            "kind": {
+              "enum": [
+                "DepthReached"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "depth",
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "budget": {
+              "format": "uint32",
+              "minimum": 0.0,
+              "type": "integer"
+            },
+            "kind": {
+              "enum": [
+                "BudgetExhausted"
+              ],
+              "type": "string"
+            },
+            "spent": {
+              "format": "uint32",
+              "minimum": 0.0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "budget",
+            "kind",
+            "spent"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "detail": {
+              "type": "string"
+            },
+            "kind": {
+              "enum": [
+                "PolicyGated"
+              ],
+              "type": "string"
+            },
+            "profile": {
+              "$ref": "#/definitions/PolicyProfile"
+            },
+            "rail": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "detail",
+            "kind",
+            "profile",
+            "rail"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "http_status": {
+              "format": "uint16",
+              "minimum": 0.0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "kind": {
+              "enum": [
+                "SourceUnavailable"
+              ],
+              "type": "string"
+            },
+            "note": {
+              "type": "string"
+            },
+            "source": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "note",
+            "source"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "kind": {
+              "enum": [
+                "Error"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "kind"
+          ],
+          "type": "object"
+        }
+      ]
+    }
+  },
+  "description": "Mirror of `domain::ScanEvent` — the SSE `data:` payload union. `kind`-tagged, PascalCase variant tags, snake_case fields, uniform `occurred_at` on every variant.",
+  "oneOf": [
+    {
+      "properties": {
+        "depth": {
+          "format": "uint16",
+          "minimum": 0.0,
+          "type": "integer"
+        },
+        "kind": {
+          "enum": [
+            "ScanStarted"
+          ],
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "occurred_at": {
+          "$ref": "#/definitions/Rfc3339"
+        },
+        "profile": {
+          "$ref": "#/definitions/PolicyProfile"
+        },
+        "scan_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "sources": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "tenant_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "depth",
+        "kind",
+        "name",
+        "occurred_at",
+        "profile",
+        "scan_id",
+        "sources",
+        "tenant_id"
+      ],
+      "type": "object"
+    },
+    {
+      "properties": {
+        "budget_spent": {
+          "format": "uint32",
+          "minimum": 0.0,
+          "type": "integer"
+        },
+        "budget_total": {
+          "format": "uint32",
+          "minimum": 0.0,
+          "type": "integer"
+        },
+        "canonical_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "depth": {
+          "format": "uint16",
+          "minimum": 0.0,
+          "type": "integer"
+        },
+        "discovered_neighbors": {
+          "format": "uint32",
+          "minimum": 0.0,
+          "type": "integer"
+        },
+        "kind": {
+          "enum": [
+            "NodeExpanded"
+          ],
+          "type": "string"
+        },
+        "neighbors": {
+          "items": {
+            "$ref": "#/definitions/NeighborRef"
+          },
+          "type": "array"
+        },
+        "occurred_at": {
+          "$ref": "#/definitions/Rfc3339"
+        },
+        "person_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "scan_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "budget_spent",
+        "budget_total",
+        "canonical_id",
+        "depth",
+        "discovered_neighbors",
+        "kind",
+        "neighbors",
+        "occurred_at",
+        "person_id",
+        "scan_id"
+      ],
+      "type": "object"
+    },
+    {
+      "properties": {
+        "canonical_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "confidence": {
+          "format": "double",
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        "kind": {
+          "enum": [
+            "PersonResolved"
+          ],
+          "type": "string"
+        },
+        "merged_from": {
+          "items": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "occurred_at": {
+          "$ref": "#/definitions/Rfc3339"
+        },
+        "person_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "scan_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "via": {
+          "$ref": "#/definitions/MergeRouting"
+        }
+      },
+      "required": [
+        "canonical_id",
+        "confidence",
+        "kind",
+        "merged_from",
+        "occurred_at",
+        "person_id",
+        "scan_id",
+        "via"
+      ],
+      "type": "object"
+    },
+    {
+      "properties": {
+        "kind": {
+          "enum": [
+            "ReportReady"
+          ],
+          "type": "string"
+        },
+        "occurred_at": {
+          "$ref": "#/definitions/Rfc3339"
+        },
+        "person_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "report_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "scan_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "version": {
+          "format": "uint32",
+          "minimum": 0.0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "kind",
+        "occurred_at",
+        "person_id",
+        "report_id",
+        "scan_id",
+        "version"
+      ],
+      "type": "object"
+    },
+    {
+      "properties": {
+        "depth_reached": {
+          "format": "uint16",
+          "minimum": 0.0,
+          "type": "integer"
+        },
+        "expanded_count": {
+          "format": "uint32",
+          "minimum": 0.0,
+          "type": "integer"
+        },
+        "kind": {
+          "enum": [
+            "ScanStopped"
+          ],
+          "type": "string"
+        },
+        "occurred_at": {
+          "$ref": "#/definitions/Rfc3339"
+        },
+        "reason": {
+          "$ref": "#/definitions/ScanStopReason"
+        },
+        "scan_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "depth_reached",
+        "expanded_count",
+        "kind",
+        "occurred_at",
+        "reason",
+        "scan_id"
+      ],
+      "type": "object"
+    }
+  ],
+  "title": "ScanEvent"
+}

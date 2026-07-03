@@ -65,6 +65,15 @@ fn snapshot_headers(seq: u64) -> HeaderMap {
 
 /// GET /healthz — liveness is ALWAYS 200; the body reports profile + component checks (a DB ping
 /// failure is `degraded`, not a liveness failure).
+#[utoipa::path(
+    get,
+    path = "/healthz",
+    responses((
+        status = 200,
+        description = "Liveness (always 200) + the PolicyView the UI reflects; component failures surface as `degraded` in the body",
+        body = Health
+    ))
+)]
 pub async fn get_healthz(State(app): State<AppState>) -> (StatusCode, Json<Health>) {
     let db_ok = app.scans.ping(TenantId(Uuid::nil())).await.is_ok();
     let mut components = BTreeMap::new();
@@ -84,6 +93,16 @@ pub async fn get_healthz(State(app): State<AppState>) -> (StatusCode, Json<Healt
 
 /// POST /scans — validate, persist Running, spawn run() on the runtime (decoupled from subscribers),
 /// return 202 + a Location to the SSE stream.
+#[utoipa::path(
+    post,
+    path = "/scans",
+    request_body = CreateScanRequest,
+    params(("X-Tenant-Id" = String, Header, description = "Owning tenant id (uuid); missing/blank -> 400")),
+    responses(
+        (status = 202, description = "Scan accepted; `Location` points at the SSE stream", body = ScanAccepted),
+        (status = 400, description = "Invalid request / missing tenant", body = ApiError)
+    )
+)]
 pub async fn post_scans(
     State(app): State<AppState>,
     Tenant(tenant): Tenant,
@@ -122,8 +141,20 @@ pub async fn post_scans(
     Ok((StatusCode::ACCEPTED, [(LOCATION, location)], Json(body)))
 }
 
-/// GET /scans/{id}/graph — the shared render_graph_contract body + the X-Snapshot-Seq header. 404 on
+/// GET /scans/{id}/graph — the shared graph-contract body + the X-Snapshot-Seq header. 404 on
 /// unknown/cross-tenant (via the service's tenant-scoped read).
+#[utoipa::path(
+    get,
+    path = "/scans/{id}/graph",
+    params(
+        ("id" = Uuid, Path, description = "Scan id"),
+        ("X-Tenant-Id" = String, Header, description = "Owning tenant id (uuid); cross-tenant -> 404")
+    ),
+    responses(
+        (status = 200, description = "The byte-stable GraphContract (schema: /schema/graph.json; byte-parity with `cli scan --format json`). The `X-Snapshot-Seq` response header carries the SSE resume cursor.", content_type = "application/json"),
+        (status = 404, description = "Unknown scan or cross-tenant", body = ApiError)
+    )
+)]
 pub async fn get_graph(
     State(app): State<AppState>,
     Tenant(tenant): Tenant,
@@ -139,6 +170,20 @@ pub async fn get_graph(
 /// GET /scans/{id}/events — the SSE stream. Tenant-scoped (the event bus is tenant-blind, so a
 /// cross-tenant subscribe would leak — verify ownership first -> 404). Resume from Last-Event-ID or
 /// ?after=. Keep-alive comments hold idle streams open.
+#[utoipa::path(
+    get,
+    path = "/scans/{id}/events",
+    params(
+        ("id" = Uuid, Path, description = "Scan id"),
+        ("X-Tenant-Id" = String, Header, description = "Owning tenant id (uuid); cross-tenant -> 404"),
+        ("Last-Event-ID" = Option<u64>, Header, description = "Resume after this event seq (exact, loss-free)"),
+        ("after" = Option<u64>, Query, description = "Fallback resume cursor when Last-Event-ID cannot be set")
+    ),
+    responses(
+        (status = 200, description = "`text/event-stream` of ScanEvents (`id:` = seq, `event:` = kind, `data:` schema: /schema/events.json); replays history then tails live and ends after the terminal ScanStopped", content_type = "text/event-stream"),
+        (status = 404, description = "Unknown scan or cross-tenant", body = ApiError)
+    )
+)]
 pub async fn get_events(
     State(app): State<AppState>,
     Tenant(tenant): Tenant,
@@ -165,6 +210,16 @@ pub async fn get_events(
 }
 
 /// GET /scans — the tenant's scans, newest-first (keyset paging).
+#[utoipa::path(
+    get,
+    path = "/scans",
+    params(
+        ("X-Tenant-Id" = String, Header, description = "Owning tenant id (uuid)"),
+        ("before" = Option<Uuid>, Query, description = "Exclusive keyset cursor: rows strictly older than this scan id"),
+        ("limit" = Option<u32>, Query, description = "Max rows (default 50)")
+    ),
+    responses((status = 200, description = "The tenant's scans, newest-first", body = ScanList))
+)]
 pub async fn list_scans(
     State(app): State<AppState>,
     Tenant(tenant): Tenant,
@@ -190,6 +245,19 @@ pub async fn list_scans(
 
 /// GET /scans/{id}/persons/{pid}/report — the versioned rendered report + X-Snapshot-Seq. 404 on
 /// unknown/cross-tenant.
+#[utoipa::path(
+    get,
+    path = "/scans/{id}/persons/{pid}/report",
+    params(
+        ("id" = Uuid, Path, description = "Scan id"),
+        ("pid" = Uuid, Path, description = "Person id"),
+        ("X-Tenant-Id" = String, Header, description = "Owning tenant id (uuid); cross-tenant -> 404")
+    ),
+    responses(
+        (status = 200, description = "The latest persisted report version for (scan, person); carries the `X-Snapshot-Seq` header", body = ReportView),
+        (status = 404, description = "Unknown scan/person, no report yet, or cross-tenant", body = ApiError)
+    )
+)]
 pub async fn get_report(
     State(app): State<AppState>,
     Tenant(tenant): Tenant,

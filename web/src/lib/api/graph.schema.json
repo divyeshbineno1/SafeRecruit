@@ -1,0 +1,568 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "definitions": {
+    "CaptureMethod": {
+      "description": "Mirror of `domain::CaptureMethod`.",
+      "enum": [
+        "consented_o_auth",
+        "public_web_fetch",
+        "browser_render",
+        "licensed_provider",
+        "manual",
+        "derived"
+      ],
+      "type": "string"
+    },
+    "DatumContract": {
+      "description": "Mirror of `application::contract::graph::DatumContract`.",
+      "properties": {
+        "confidence": {
+          "format": "double",
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        "field": {
+          "type": "string"
+        },
+        "provenance": {
+          "$ref": "#/definitions/Provenance"
+        },
+        "source_span": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/SourceSpan"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "value": {
+          "$ref": "#/definitions/DatumValue"
+        }
+      },
+      "required": [
+        "confidence",
+        "field",
+        "provenance",
+        "value"
+      ],
+      "type": "object"
+    },
+    "DatumValue": {
+      "description": "Mirror of `domain::DatumValue` (externally tagged; `unavailable` is a first-class variant — absence is explicit, never a silent empty).",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "text": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "text"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "normalized": {
+              "properties": {
+                "normalized": {
+                  "type": "string"
+                },
+                "raw": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "normalized",
+                "raw"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "normalized"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "unavailable": {
+              "$ref": "#/definitions/UnavailableReason"
+            }
+          },
+          "required": [
+            "unavailable"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "EdgeContract": {
+      "description": "Mirror of `application::contract::graph::EdgeContract`.",
+      "properties": {
+        "confidence": {
+          "format": "double",
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        "directed": {
+          "type": "boolean"
+        },
+        "from": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "provenance": {
+          "$ref": "#/definitions/Provenance"
+        },
+        "relation": {
+          "$ref": "#/definitions/Relation"
+        },
+        "to": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "confidence",
+        "directed",
+        "from",
+        "id",
+        "provenance",
+        "relation",
+        "to"
+      ],
+      "type": "object"
+    },
+    "Extractor": {
+      "description": "Mirror of `domain::Extractor`.",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "version": {
+          "format": "uint32",
+          "minimum": 0.0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "name",
+        "version"
+      ],
+      "type": "object"
+    },
+    "NodeContract": {
+      "description": "Mirror of `application::contract::graph::NodeContract`.",
+      "properties": {
+        "boundary": {
+          "type": "boolean"
+        },
+        "canonical_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "data": {
+          "items": {
+            "$ref": "#/definitions/DatumContract"
+          },
+          "type": "array"
+        },
+        "depth": {
+          "format": "uint16",
+          "minimum": 0.0,
+          "type": "integer"
+        },
+        "display": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "person_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "report": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/ReportRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "boundary",
+        "canonical_id",
+        "data",
+        "depth",
+        "person_id"
+      ],
+      "type": "object"
+    },
+    "PolicyProfile": {
+      "description": "Mirror of `domain::PolicyProfile` (lowercase on the wire).",
+      "enum": [
+        "dev",
+        "compliant",
+        "prod"
+      ],
+      "type": "string"
+    },
+    "Provenance": {
+      "description": "Mirror of `domain::Provenance` — the recording seam on every datum/edge. The four P3 acquisition fields are `skip_serializing_if` on the domain type, mirrored here.",
+      "properties": {
+        "captured_at": {
+          "$ref": "#/definitions/Rfc3339"
+        },
+        "confidence": {
+          "format": "double",
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        "content_type": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "extractor": {
+          "$ref": "#/definitions/Extractor"
+        },
+        "final_url": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "http_status": {
+          "format": "uint16",
+          "minimum": 0.0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "method": {
+          "$ref": "#/definitions/CaptureMethod"
+        },
+        "raw_sha256": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "source_authority": {
+          "format": "uint8",
+          "minimum": 0.0,
+          "type": "integer"
+        },
+        "source_id": {
+          "type": "string"
+        },
+        "source_url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "captured_at",
+        "confidence",
+        "extractor",
+        "method",
+        "source_authority",
+        "source_id",
+        "source_url"
+      ],
+      "type": "object"
+    },
+    "Relation": {
+      "description": "Mirror of `domain::Relation` (unit variants as plain strings; `other` as an object).",
+      "oneOf": [
+        {
+          "enum": [
+            "tagged",
+            "mentioned",
+            "appears_with",
+            "follows",
+            "employs",
+            "studied_with",
+            "same_as"
+          ],
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "other": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "other"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "ReportRef": {
+      "description": "Mirror of `application::contract::graph::ReportRef` (the green-ring signal).",
+      "properties": {
+        "report_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "version": {
+          "format": "uint32",
+          "minimum": 0.0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "report_id",
+        "version"
+      ],
+      "type": "object"
+    },
+    "Rfc3339": {
+      "format": "date-time",
+      "type": "string"
+    },
+    "ScanStopReason": {
+      "description": "Mirror of `domain::ScanStopReason` — the exhaustive, non-silent terminal union. `kind`-tagged (NOT `type`), snake_case fields; `http_status` serializes as an explicit `null` when absent (no skip on the domain field).",
+      "oneOf": [
+        {
+          "properties": {
+            "kind": {
+              "enum": [
+                "Completed"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "depth": {
+              "format": "uint16",
+              "minimum": 0.0,
+              "type": "integer"
+            },
+            "kind": {
+              "enum": [
+                "DepthReached"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "depth",
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "budget": {
+              "format": "uint32",
+              "minimum": 0.0,
+              "type": "integer"
+            },
+            "kind": {
+              "enum": [
+                "BudgetExhausted"
+              ],
+              "type": "string"
+            },
+            "spent": {
+              "format": "uint32",
+              "minimum": 0.0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "budget",
+            "kind",
+            "spent"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "detail": {
+              "type": "string"
+            },
+            "kind": {
+              "enum": [
+                "PolicyGated"
+              ],
+              "type": "string"
+            },
+            "profile": {
+              "$ref": "#/definitions/PolicyProfile"
+            },
+            "rail": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "detail",
+            "kind",
+            "profile",
+            "rail"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "http_status": {
+              "format": "uint16",
+              "minimum": 0.0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "kind": {
+              "enum": [
+                "SourceUnavailable"
+              ],
+              "type": "string"
+            },
+            "note": {
+              "type": "string"
+            },
+            "source": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "note",
+            "source"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "kind": {
+              "enum": [
+                "Error"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "kind"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "SourceSpan": {
+      "description": "Mirror of `domain::SourceSpan` (byte offsets into the captured full text — never re-indexed).",
+      "properties": {
+        "end": {
+          "format": "uint64",
+          "minimum": 0.0,
+          "type": "integer"
+        },
+        "quote": {
+          "type": "string"
+        },
+        "start": {
+          "format": "uint64",
+          "minimum": 0.0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "end",
+        "quote",
+        "start"
+      ],
+      "type": "object"
+    },
+    "UnavailableReason": {
+      "description": "Mirror of `domain::UnavailableReason`.",
+      "enum": [
+        "source_blocked",
+        "rate_limited",
+        "timeout",
+        "content_filter",
+        "not_found",
+        "consent_missing"
+      ],
+      "type": "string"
+    }
+  },
+  "description": "Mirror of `application::contract::graph::GraphContract` — the byte-stable body of `GET /scans/{id}/graph` and `cli scan --format json` (the parity contract).",
+  "properties": {
+    "edges": {
+      "items": {
+        "$ref": "#/definitions/EdgeContract"
+      },
+      "type": "array"
+    },
+    "nodes": {
+      "items": {
+        "$ref": "#/definitions/NodeContract"
+      },
+      "type": "array"
+    },
+    "root": {
+      "format": "uuid",
+      "type": "string"
+    },
+    "scan_id": {
+      "format": "uuid",
+      "type": "string"
+    },
+    "schema_version": {
+      "format": "uint16",
+      "minimum": 0.0,
+      "type": "integer"
+    },
+    "stopped": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/ScanStopReason"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "edges",
+    "nodes",
+    "root",
+    "scan_id",
+    "schema_version"
+  ],
+  "title": "GraphContract",
+  "type": "object"
+}

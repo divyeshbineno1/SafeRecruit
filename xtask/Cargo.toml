@@ -19,6 +19,10 @@ path = "src/main.rs"
 [dependencies]
 cargo_metadata = { workspace = true }
 anyhow = { workspace = true }
+# gen-openapi renders the served contract docs (OpenAPI + JSON Schemas) without booting a server.
+# xtask is `Layer::Tool` — exempt from the inward-only rule — so this adapter dep is allowed.
+inbound-api = { workspace = true }
+serde_json = { workspace = true }
 
 [dev-dependencies]
 assert_cmd = { workspace = true }

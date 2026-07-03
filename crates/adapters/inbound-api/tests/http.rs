@@ -90,6 +90,17 @@ async fn start_scan(a: &Api, depth: u16) -> String {
         .to_string()
 }
 
+/// Consume a scan's SSE stream to completion (it ends on the terminal) and return the raw frames.
+async fn consume_sse(a: &Api, id: &str) -> String {
+    let sse = a
+        .server
+        .get(&format!("/scans/{id}/events"))
+        .add_header("x-tenant-id", tenant_str(a))
+        .await;
+    sse.assert_status_ok();
+    sse.text()
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn healthz_reports_the_active_profile() {
     let a = api(PolicyProfile::Dev).await;
@@ -295,6 +306,95 @@ async fn openapi_is_served() {
     let res = a.server.get("/openapi.json").await;
     res.assert_status_ok();
     let doc = res.json::<serde_json::Value>();
+    // The served doc IS the generated one (the same value gen-openapi emits into web/).
+    assert_eq!(doc, inbound_api::openapi_json());
     assert_eq!(doc["openapi"].as_str().unwrap().chars().next(), Some('3'));
     assert!(doc["components"]["schemas"]["CreateScanRequest"].is_object());
+    // Every registered route is a documented operation — paths never regress to {}.
+    let paths = doc["paths"].as_object().unwrap();
+    for route in [
+        "/healthz",
+        "/scans",
+        "/scans/{id}/graph",
+        "/scans/{id}/events",
+        "/scans/{id}/persons/{pid}/report",
+        "/openapi.json",
+        "/schema/graph.json",
+        "/schema/events.json",
+    ] {
+        assert!(paths.contains_key(route), "undocumented route {route}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn contract_schemas_are_served() {
+    let a = api(PolicyProfile::Dev).await;
+
+    // No tenant header required — the schemas are public contract docs, like /openapi.json.
+    let events = a.server.get("/schema/events.json").await;
+    events.assert_status_ok();
+    assert_eq!(
+        events.json::<serde_json::Value>(),
+        inbound_api::events_schema_json(),
+        "served events schema == the generated one"
+    );
+
+    let graph = a.server.get("/schema/graph.json").await;
+    graph.assert_status_ok();
+    assert_eq!(
+        graph.json::<serde_json::Value>(),
+        inbound_api::graph_schema_json(),
+        "served graph schema == the generated one"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_real_graph_body_validates_against_the_served_graph_schema() {
+    let a = api(PolicyProfile::Dev).await;
+    let id = start_scan(&a, 1).await;
+    consume_sse(&a, &id).await;
+
+    let res = a
+        .server
+        .get(&format!("/scans/{id}/graph"))
+        .add_header("X-Tenant-Id", tenant_str(&a))
+        .await;
+    res.assert_status_ok();
+    let schema = a
+        .server
+        .get("/schema/graph.json")
+        .await
+        .json::<serde_json::Value>();
+    let validator = jsonschema::validator_for(&schema).expect("graph schema compiles");
+    let body = res.json::<serde_json::Value>();
+    assert!(
+        validator.is_valid(&body),
+        "the live GET /graph body must conform to the served schema: {body:#}"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn real_sse_payloads_validate_against_the_served_events_schema() {
+    let a = api(PolicyProfile::Dev).await;
+    let id = start_scan(&a, 1).await;
+    let transcript = consume_sse(&a, &id).await;
+
+    let schema = a
+        .server
+        .get("/schema/events.json")
+        .await
+        .json::<serde_json::Value>();
+    let validator = jsonschema::validator_for(&schema).expect("events schema compiles");
+    let mut checked = 0;
+    for line in transcript.lines() {
+        if let Some(json) = line.strip_prefix("data: ") {
+            let payload: serde_json::Value = serde_json::from_str(json).expect("SSE data is JSON");
+            assert!(
+                validator.is_valid(&payload),
+                "a live SSE payload must conform to the served schema: {payload:#}"
+            );
+            checked += 1;
+        }
+    }
+    assert!(checked >= 3, "the stream carried real payloads ({checked})");
 }

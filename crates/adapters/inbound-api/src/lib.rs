@@ -7,6 +7,7 @@ mod dto;
 mod error;
 mod handlers;
 mod openapi;
+pub mod schema;
 mod sse;
 mod state;
 mod tenant;
@@ -14,6 +15,7 @@ mod tenant;
 pub use error::{ApiError, ApiErrorCode};
 pub use handlers::SNAPSHOT_HEADER;
 pub use openapi::{ApiDoc, openapi_json};
+pub use schema::{events_schema_json, graph_schema_json};
 pub use state::AppState;
 pub use tenant::TENANT_HEADER;
 
@@ -36,6 +38,8 @@ pub fn router(state: AppState) -> Router {
             get(handlers::get_report),
         )
         .route("/openapi.json", get(openapi::get_openapi))
+        .route("/schema/events.json", get(schema::get_events_schema))
+        .route("/schema/graph.json", get(schema::get_graph_schema))
         .layer(TraceLayer::new_for_http())
         .with_state(state)
 }
