@@ -9,6 +9,10 @@ license.workspace = true
 [dependencies]
 application = { workspace = true }
 domain = { workspace = true }
+serde_json = { workspace = true }
+
+[dev-dependencies]
+uuid = { workspace = true }
 
 [lints]
 workspace = true

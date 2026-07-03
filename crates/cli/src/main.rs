@@ -53,6 +53,22 @@ enum Command {
         #[arg(long, default_value_t = 5)]
         max_candidates: usize,
     },
+    /// Render a persisted scan's graph as the canonical JSON contract — byte-identical to the
+    /// API's `GET /scans/{id}/graph` body (both go through the shared `render_graph_contract`).
+    Graph {
+        /// The owning tenant id (a UUID).
+        #[arg(long)]
+        tenant: String,
+        /// The scan id (a UUID).
+        #[arg(long)]
+        scan: String,
+        /// The acting recruiter (recorded in the audit log).
+        #[arg(long, default_value = "cli")]
+        actor: String,
+        /// Output format (`json`).
+        #[arg(long, default_value = "json")]
+        format: String,
+    },
     /// Tenant-scoped hybrid search over golden datums; prints a deterministic JSON result.
     Search {
         /// The owning tenant id (a UUID). `--workspace`-to-tenant resolution is P6.
@@ -106,6 +122,21 @@ fn main() -> ExitCode {
             format: _,
             max_candidates,
         } => match scan_blocking(&name, &sources, max_candidates) {
+            Ok(json) => {
+                println!("{json}");
+                ExitCode::SUCCESS
+            }
+            Err(e) => {
+                eprintln!("error: {e}");
+                ExitCode::FAILURE
+            }
+        },
+        Command::Graph {
+            tenant,
+            scan,
+            actor,
+            format: _,
+        } => match graph_blocking(&tenant, &scan, &actor) {
             Ok(json) => {
                 println!("{json}");
                 ExitCode::SUCCESS
@@ -266,6 +297,62 @@ fn scan_blocking(name: &str, sources: &str, max_candidates: usize) -> anyhow::Re
         .enable_all()
         .build()?;
     rt.block_on(scan(name, sources, max_candidates))
+}
+
+/// Build a tokio runtime and render a persisted scan's graph contract.
+fn graph_blocking(tenant: &str, scan: &str, actor: &str) -> anyhow::Result<String> {
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?;
+    rt.block_on(do_graph(tenant, scan, actor))
+}
+
+/// Hydrate a persisted scan's graph over Postgres through the SHARED `ScanService::graph` +
+/// `render_graph_contract`, and present it via `inbound_cli::render_graph` — the CLI half of the
+/// CLI/API byte-parity guarantee (identical bytes to `GET /scans/{id}/graph`). Read-only: the scan
+/// must already exist, so the node-materialization Strategy is the no-op `GraphMaterializer`.
+async fn do_graph(tenant: &str, scan: &str, actor: &str) -> anyhow::Result<String> {
+    use application::{Actor as ScanActor, GraphMaterializer, ScanService};
+    use out_events::TokioBroadcastEventBus;
+    use out_persistence::{
+        PostgresAccessLog, PostgresPersonGraphRepo, PostgresReportRepo, PostgresScanRepo,
+    };
+
+    let cfg: AppConfig = load_config()?;
+    let gate = ProfileGate::from_profile(cfg.policy_profile);
+    // Same hard fail-fast as `doctor` before wiring any adapter.
+    gate.boot_guard(&BootContext::from_config(&cfg)?)?;
+
+    let tenant_id = TenantId(uuid::Uuid::parse_str(tenant)?);
+    let scan_id = ScanId(uuid::Uuid::parse_str(scan)?);
+    let db_url =
+        std::env::var("DATABASE_URL").map_err(|_| anyhow::anyhow!("DATABASE_URL is not set"))?;
+    let pool = connect(&db_url, cfg.policy_profile).await?;
+
+    let clock: Arc<dyn Clock> = Arc::new(SystemClock);
+    let ids: Arc<dyn IdGenerator> = Arc::new(UuidV7IdGenerator);
+    let graph = Arc::new(PostgresPersonGraphRepo::new(
+        pool.clone(),
+        clock.clone(),
+        ids.clone(),
+    ));
+    let scans = ScanService::new(
+        graph,
+        Arc::new(PostgresScanRepo::new(pool.clone())),
+        Arc::new(PostgresReportRepo::new(pool.clone())),
+        Arc::new(TokioBroadcastEventBus::new()),
+        Arc::new(gate),
+        Arc::new(PostgresAccessLog::new(pool, ids)),
+        clock,
+        Arc::new(UuidV7IdGenerator),
+        Arc::new(GraphMaterializer),
+    );
+
+    let (contract, _seq) = scans
+        .graph(tenant_id, scan_id, &ScanActor::new(actor))
+        .await
+        .map_err(|e| anyhow::anyhow!("{e}"))?;
+    Ok(inbound_cli::render_graph(&contract))
 }
 
 async fn scan(name: &str, sources: &str, max_candidates: usize) -> anyhow::Result<String> {

@@ -778,8 +778,10 @@ dependencies = [
  "assert_cmd",
  "clap",
  "domain",
+ "inbound-cli",
  "insta",
  "out-connectors",
+ "out-events",
  "out-llm",
  "out-persistence",
  "out-rawstore",
@@ -2065,6 +2067,7 @@ dependencies = [
  "axum-test",
  "domain",
  "futures",
+ "inbound-cli",
  "insta",
  "jsonschema",
  "out-events",
@@ -2092,6 +2095,8 @@ version = "0.0.0"
 dependencies = [
  "application",
  "domain",
+ "serde_json",
+ "uuid",
 ]
 
 [[package]]

@@ -19,6 +19,8 @@ out-rawstore = { workspace = true }
 out-persistence = { workspace = true }
 out-search = { workspace = true }
 out-llm = { workspace = true }
+out-events = { workspace = true }
+inbound-cli = { workspace = true }
 clap = { workspace = true }
 anyhow = { workspace = true }
 tokio = { workspace = true }

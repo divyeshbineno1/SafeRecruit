@@ -26,6 +26,7 @@ uuid = { workspace = true }
 testkit = { workspace = true }
 out-persistence = { workspace = true }
 out-events = { workspace = true }
+inbound-cli = { workspace = true }
 tokio = { workspace = true }
 axum-test = { workspace = true }
 insta = { workspace = true }
