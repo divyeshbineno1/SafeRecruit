@@ -672,14 +672,25 @@ fn map_stop_reason(outcome: &ScanOutcome, profile: domain::PolicyProfile) -> Sca
     }
 }
 
-/// The golden display name (the `Name` datum's text), if present.
+/// A human-readable display string from a datum value: plain text, or the normalized form of a
+/// `Normalized{raw,normalized}` (live LLM extraction emits `Normalized`, not `Text`). `Unavailable`
+/// has no display.
+fn value_display(value: &DatumValue) -> Option<String> {
+    match value {
+        DatumValue::Text(t) => Some(t.clone()),
+        DatumValue::Normalized { normalized, .. } => Some(normalized.clone()),
+        DatumValue::Unavailable(_) => None,
+    }
+}
+
+/// The golden display name (the `Name` datum's value), if present.
 fn golden_display(golden: &[GoldenDatum]) -> Option<String> {
     golden.iter().find_map(|gd| match &gd.datum {
         Datum {
             field: Field::Name,
-            value: DatumValue::Text(t),
+            value,
             ..
-        } => Some(t.clone()),
+        } => value_display(value),
         _ => None,
     })
 }
@@ -692,11 +703,86 @@ fn golden_name(golden: &[GoldenDatum]) -> (Option<String>, Confidence) {
         .find_map(|gd| match &gd.datum {
             Datum {
                 field: Field::Name,
-                value: DatumValue::Text(t),
+                value,
                 confidence,
                 ..
-            } => Some((Some(t.clone()), *confidence)),
+            } => value_display(value).map(|d| (Some(d), *confidence)),
             _ => None,
         })
         .unwrap_or((None, Confidence::certain()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use domain::value::datum::ValidInterval;
+    use domain::{DatumId, PersonId, Provenance, SourceId, SourceUrl, TenantId, Timestamp};
+    use time::macros::datetime;
+
+    fn golden(field: Field, value: DatumValue, conf: f64) -> GoldenDatum {
+        let pid = PersonId(uuid::Uuid::from_u128(1));
+        GoldenDatum {
+            canonical: pid,
+            datum: Datum {
+                id: DatumId(uuid::Uuid::from_u128(2)),
+                tenant: TenantId(uuid::Uuid::from_u128(3)),
+                subject: SubjectRef::Person(pid),
+                field,
+                value,
+                polarity: domain::Polarity::Asserted,
+                confidence: Confidence::new(conf).unwrap(),
+                provenance: Provenance {
+                    source_id: SourceId::new("public_web").unwrap(),
+                    source_url: SourceUrl::new("https://example.test").unwrap(),
+                    source_authority: domain::SourceAuthority(50),
+                    captured_at: Timestamp::new(datetime!(2020-01-01 0:00 UTC)),
+                    method: domain::CaptureMethod::PublicWebFetch,
+                    extractor: domain::Extractor {
+                        name: "llm.pass_a".into(),
+                        version: domain::ExtractorVersion(1),
+                    },
+                    confidence: Confidence::certain(),
+                    raw_sha256: None,
+                    final_url: None,
+                    http_status: None,
+                    content_type: None,
+                },
+                source_span: None,
+                valid_time: ValidInterval {
+                    from: Timestamp::new(datetime!(2020-01-01 0:00 UTC)),
+                    to: None,
+                },
+            },
+        }
+    }
+
+    // Regression (live scan on "Divyesh Bine"): the display name must resolve from a `Normalized`
+    // name datum, not only `Text` — live LLM extraction emits `Normalized{raw,normalized}`.
+    #[test]
+    fn golden_display_resolves_a_normalized_name() {
+        let g = vec![golden(
+            Field::Name,
+            DatumValue::Normalized {
+                raw: "Divyesh Bine".into(),
+                normalized: "Divyesh Bine".into(),
+            },
+            0.99,
+        )];
+        assert_eq!(golden_display(&g).as_deref(), Some("Divyesh Bine"));
+        let (name, conf) = golden_name(&g);
+        assert_eq!(name.as_deref(), Some("Divyesh Bine"));
+        assert!((conf.value() - 0.99).abs() < 1e-9);
+    }
+
+    #[test]
+    fn golden_display_still_resolves_plain_text_and_skips_unavailable() {
+        let text = vec![golden(Field::Name, DatumValue::Text("Ada".into()), 1.0)];
+        assert_eq!(golden_display(&text).as_deref(), Some("Ada"));
+        let unavail = vec![golden(
+            Field::Name,
+            DatumValue::Unavailable(domain::UnavailableReason::NotFound),
+            1.0,
+        )];
+        assert_eq!(golden_display(&unavail), None);
+    }
 }

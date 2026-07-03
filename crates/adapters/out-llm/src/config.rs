@@ -126,18 +126,25 @@ impl AzureConfig {
     }
 
     /// A reasoning-model config (gpt-5.4) pointed at `endpoint` — the production shape (no seed/temp;
-    /// reasoning_effort + max_completion_tokens; model_version/system_fingerprint null).
+    /// reasoning_effort + max_completion_tokens; model_version/system_fingerprint null). The
+    /// deployment `name` is the ACTUAL Azure deployment id (`gpt-5.4`, dotted). Timeouts + token
+    /// budgets are LIVE-sized (a reasoning model spends hidden reasoning tokens and takes seconds to
+    /// minutes) — the `for_tests` 5s/4000 are wiremock-sized and would abort a real call.
     #[must_use]
     pub fn reasoning(endpoint: impl Into<String>) -> Self {
         Self {
             deployment: ModelDeployment {
-                name: "gpt-5-4".to_string(),
+                name: "gpt-5.4".to_string(),
                 model_family: "gpt-5.4".to_string(),
                 kind: ModelKind::Reasoning,
                 reasoning_effort: ReasoningEffort::Low,
             },
             model_version: None,
             system_fingerprint: None,
+            request_timeout: Duration::from_secs(180),
+            max_completion_tokens: 16000,
+            max_tokens: 16000,
+            max_concurrency: 2,
             ..Self::for_tests(endpoint)
         }
     }
