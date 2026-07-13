@@ -1,0 +1,20 @@
+# Never commit data, outputs, secrets, credentials, or the venv.
+experiments/runs/
+experiments/reports/
+experiments/_gold/
+experiments/.secrets/
+experiments/.network_cache/
+experiments/_raw/
+experiments/_results/
+experiments/_media/
+experiments/_li_profile/
+experiments/seeds/
+experiments/subject.json
+experiments/EVAL_LEDGER*.md
+experiments/venv/
+experiments/*.log
+experiments/scratch*
+# Python
+__pycache__/
+*.pyc
+.env
