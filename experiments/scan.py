@@ -240,7 +240,10 @@ def tier_gravatar(run, subj, log, emails):
                 # the gravatar displayName corroborates that this gravatar is actually the subject's.
                 name_ok = _shares_name_token(disp, subj["name"])
                 subj_toks = _name_tokens(subj["name"])
-                full_ok = bool(subj_toks) and subj_toks <= _name_tokens(disp)   # ALL subject name tokens present
+                # ALL subject name tokens present AND at least TWO of them — a single-token subject ("Cher") whose
+                # token is a subset of a namesake displayName ("Cher Lloyd") must NOT reach the STRONG path. (An
+                # identical multi-token namesake is the irreducible same-name FCRA class — needs avatar_phash, TODO.)
+                full_ok = len(subj_toks) >= 2 and subj_toks <= _name_tokens(disp)
                 grav_sigs = ["email_match"] + (["name_match"] if name_ok else [])
                 run.account("gravatar", f"https://gravatar.com/{gh}", handle=em, tier=VERIFIED, corroboration=grav_sigs, source_category="identity")
                 run.fact("gravatar_name", disp, tier=REPORTED)
