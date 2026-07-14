@@ -1043,29 +1043,69 @@ def tier_linkedin_auth(run, subj, log, li_cookies, handle=None, config=None):
     # name is confirmed (the Voyager included[] parse that would extract the name is pending — audit finding).
     run.account("linkedin", f"https://www.linkedin.com/in/{handle}/", handle=handle, tier=REPORTED,
                 corroboration=["name_match"], source_category="social")
-    pos = []; [_walk(j, lambda d: isinstance(d, dict) and isinstance(d.get("title"), str) and isinstance(d.get("companyName"), str) and not d["companyName"].startswith("com.linkedin"), pos) for j in cap]
-    pseen = set()
-    for d in pos:
-        k = (d.get("title"), d.get("companyName"))
-        if k in pseen or not d.get("companyName"): continue
-        pseen.add(k)
-        run.fact(f"li_experience:{d.get('companyName')}", f"{d.get('title')} @ {d.get('companyName')} {dr(d)} {d.get('locationName') or ''}".strip(),
-                 tier=REPORTED, source_url=src, signals=["identity_declared", "bio_match"])
-    edu = []; [_walk(j, lambda d: isinstance(d, dict) and isinstance(d.get("schoolName"), str) and not d["schoolName"].startswith("com.linkedin") and d["schoolName"] != "string", edu) for j in cap]
-    eseen = set()
-    for d in edu:
-        if d.get("schoolName") in eseen: continue
-        eseen.add(d.get("schoolName"))
-        run.fact(f"li_education:{d.get('schoolName')}", f"{d.get('degreeName') or ''} {d.get('fieldOfStudy') or ''} {dr(d)}".strip(),
-                 tier=REPORTED, source_url=src, signals=["identity_declared", "bio_match"])
-    sk = []; [_walk(j, lambda d: isinstance(d, dict) and str(d.get("$type", "")).endswith("Skill") and d.get("name"), sk) for j in cap]
-    snames = sorted({s.get("name") for s in sk if s.get("name")})
-    if snames: run.fact("li_skills", ", ".join(snames[:40]), tier=REPORTED, source_url=src)
+    def _txt(v):                                # dash component text node → plain str (handles nested {text:{text}})
+        if isinstance(v, str): return v
+        if isinstance(v, dict):
+            t = v.get("text")
+            if isinstance(t, str): return t
+            if isinstance(t, dict) and isinstance(t.get("text"), str): return t["text"]
+        return ""
+    def _when(e):                               # timeframe: dateRange years, else a caption/metadata component
+        return (dr(e) or _txt(e.get("caption")) or _txt(e.get("metadata")) or "").strip()
+    # Voyager dash responses are an ENTITY GRAPH: entities live under included[] keyed by a $type discriminator.
+    # The old flat title+companyName predicate matched ~0 (company is a URN; display text is in subtitle/titleV2
+    # component nodes). Collect top-level included[] entities; fall back to a walk for legacy flat payloads.
+    _pred = lambda d: isinstance(d, dict) and (isinstance(d.get("$type"), str) or "titleV2" in d
+                                               or isinstance(d.get("companyName"), str) or isinstance(d.get("schoolName"), str))
+    ents = []
     for j in cap:
-        pr = []; _walk(j, lambda d: isinstance(d, dict) and d.get("headline") and (d.get("firstName") or d.get("publicIdentifier")), pr)
-        for p1 in pr[:1]:
-            for fld, key in (("li_headline", "headline"), ("li_location", "geoLocationName"), ("li_industry", "industryName")):
-                if p1.get(key): run.fact(fld, str(p1[key])[:300], tier=REPORTED, source_url=src)
+        if not isinstance(j, dict): continue
+        inc = j.get("included")
+        if isinstance(inc, list): ents += [e for e in inc if isinstance(e, dict)]
+        else: _walk(j, _pred, ents, cap_n=6000)
+    def _title(e):   return ((e.get("title") if isinstance(e.get("title"), str) else _txt(e.get("titleV2"))) or "").strip()
+    def _company(e): return ((e.get("companyName") if isinstance(e.get("companyName"), str) else _txt(e.get("subtitle"))) or "").strip()
+    def _school(e):  return ((e.get("schoolName") if isinstance(e.get("schoolName"), str) else _txt(e.get("titleV2"))) or "").strip()
+    # education first, so a school seen only as a generic component isn't also emitted as employment
+    eseen, schools = set(), set()
+    for e in ents:
+        t = str(e.get("$type", ""))
+        if "Education" not in t and "School" not in t: continue
+        school = _school(e)
+        if not school or school == "string" or school.startswith("com.linkedin") or school in eseen: continue
+        eseen.add(school); schools.add(school.lower())
+        degree = (e.get("degreeName") or _txt(e.get("subtitle")) or "").strip()
+        field = (e.get("fieldOfStudy") or "").strip()
+        run.fact(f"li_education:{school}", (f"{degree} {field} {_when(e)}".strip() or school),
+                 tier=REPORTED, source_url=src, signals=["identity_declared", "bio_match"])
+    # positions: $type-typed Position, or a generic timeline component (title + company-like subtitle + a timeframe)
+    pseen = set()
+    for e in ents:
+        t = str(e.get("$type", "")); title = _title(e); company = _company(e); when = _when(e)
+        is_pos = "Position" in t
+        if not is_pos and not any(x in t for x in ("Education", "School", "Skill")):
+            is_pos = bool(title and company and (when or e.get("companyUrn")))
+        if not is_pos or not title or not company or company.startswith("com.linkedin") or company.lower() in schools: continue
+        k = (title, company)
+        if k in pseen: continue
+        pseen.add(k)
+        loc = (e.get("locationName") or "").strip()
+        run.fact(f"li_experience:{company}", f"{title} @ {company} {when} {loc}".strip(),
+                 tier=REPORTED, source_url=src, signals=["identity_declared", "bio_match"])
+    # skills: $type contains Skill → name (flat) or titleV2 component
+    snames = set()
+    for e in ents:
+        if "Skill" not in str(e.get("$type", "")): continue
+        nm = ((e.get("name") if isinstance(e.get("name"), str) else _title(e)) or "").strip()
+        if nm and not nm.startswith("com.linkedin"): snames.add(nm)
+    snames = sorted(snames)
+    if snames: run.fact("li_skills", ", ".join(snames[:40]), tier=REPORTED, source_url=src)
+    # headline / location / industry from the Profile entity (flat legacy or dash)
+    for e in ents:
+        if not e.get("headline") or not (e.get("firstName") or e.get("publicIdentifier")): continue
+        for fld, key in (("li_headline", "headline"), ("li_location", "geoLocationName"), ("li_industry", "industryName")):
+            if e.get(key): run.fact(fld, str(e[key])[:300], tier=REPORTED, source_url=src)
+        break
     minis = []; [_walk(j, lambda d: isinstance(d, dict) and d.get("firstName") and d.get("lastName") and d.get("occupation"), minis) for j in cap]
     first = subj["name"].split()[0].lower(); rseen = set(); rel = 0
     for mn in minis:
