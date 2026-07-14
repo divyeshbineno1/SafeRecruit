@@ -33,6 +33,7 @@ PORT = int(os.environ.get("API_PORT", "8099"))
 # A12: optional bearer token. When set, /deep-scan + /verify + scan-status reads require
 # `Authorization: Bearer <API_TOKEN>`. Empty (dev default) => auth disabled (main() warns once).
 API_TOKEN = os.environ.get("API_TOKEN", "").strip()
+MAX_BODY = 4 * 1024 * 1024   # 4MB cap on POST bodies — reject oversized Content-Length before reading (DoS guard)
 GH_HDR = {"User-Agent": UA, "Accept": "application/vnd.github+json"}
 if os.environ.get("GITHUB_TOKEN"):                        # optional: raises the 60/hr anon limit to 5000/hr
     GH_HDR["Authorization"] = f"Bearer {os.environ['GITHUB_TOKEN']}"
@@ -919,7 +920,7 @@ def tier_web_research(run, subj, log, config=None):
     results, seen = [], set()
     follow_budget = int((config or {}).get("web_follow", 12))
     serp_pages = int((config or {}).get("serp_pages", 1))     # how many SERP pages to page through per dork (Google + DDG)
-    name0 = subj["name"].split()[0].lower()
+    name0 = (subj["name"].split() or [""])[0].lower()
     ghh = str((subj.get("handles") or {}).get("github") or "").lower()
     firm = (subj.get("hints", {}).get("firm") or [None])[0]
     firmkey = re.sub(r"[^a-z0-9]", "", firm.lower()) if firm else None
@@ -1197,7 +1198,7 @@ def tier_linkedin_auth(run, subj, log, li_cookies, handle=None, config=None):
             if e.get(key): run.fact(fld, str(e[key])[:300], tier=REPORTED, source_url=src)
         break
     minis = []; [_walk(j, lambda d: isinstance(d, dict) and d.get("firstName") and d.get("lastName") and d.get("occupation"), minis) for j in cap]
-    first = subj["name"].split()[0].lower(); rseen = set(); rel = 0
+    first = (subj["name"].split() or [""])[0].lower(); rseen = set(); rel = 0
     for mn in minis:
         nm = f"{mn.get('firstName')} {mn.get('lastName')}"
         if nm in rseen or nm.lower().startswith(first): continue
@@ -1246,7 +1247,7 @@ def tier_x_auth(run, subj, log, x_cookies, handle=None, config=None):
             me = next((u for u in users if u.get("screen_name", "").lower() == handle.lower()), None)
             src = f"https://x.com/{handle}"
             if me:
-                sigs = ["name_match"] if subj["name"].split()[0].lower() in (me.get("name", "").lower()) else []
+                sigs = ["name_match"] if (subj["name"].split() or [""])[0].lower() in (me.get("name", "").lower()) else []
                 if any(h in (me.get("description", "") or "").lower() for h in subj.get("hints", {}).get("firm", [])): sigs.append("bio_match")
                 run.account("twitter", src, handle=handle, tier=VERIFIED if len(set(sigs)) >= 2 else REPORTED,
                             corroboration=sigs or ["name_match"], source_category="social")
@@ -1654,7 +1655,9 @@ def build_summary(run, subj, associates="__use_run__"):
 # ── the pipeline (depth-0; recursion is a documented follow-up) ───────────────────────────────
 def normalize_subject(s):
     s = dict(s or {})
-    s.setdefault("name", "Unknown"); s.setdefault("key", re.sub(r"[^a-z0-9]+", "_", s["name"].lower()).strip("_") or "subject")
+    if not (s.get("name") or "").strip():   # missing/blank/whitespace-only -> Unknown (setdefault won't fire for "   ")
+        s["name"] = "Unknown"
+    s.setdefault("key", re.sub(r"[^a-z0-9]+", "_", s["name"].lower()).strip("_") or "subject")
     for k, d in (("handles", {}), ("emails", []), ("phones", []), ("hints", {}), ("handle_guesses", [])):
         s.setdefault(k, d)
     # A caller-supplied `seed` handle IS an assertion that the account is the subject's → treat it as a
@@ -1710,7 +1713,7 @@ def mine_associates(run, subj, log, subj_logins, cap):
     """STRONG-selector associate discovery: read the subject's repo COMMITS (GitHub API) so each
     collaborator comes with their real github LOGIN + commit EMAIL (not just a namesake-prone display
     name). Aggregated by login, ranked by commit count. This is what makes depth-1 associates VERIFY."""
-    first = subj["name"].split()[0].lower()
+    first = (subj["name"].split() or [""])[0].lower()
     mine = {h.lower() for h in subj_logins if h}
     BOTS = {"web-flow", "actions-user", "github-actions", "dependabot", "dependabot[bot]"}
     agg = {}
@@ -2045,6 +2048,11 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(401, {"error": "unauthorized", "hint": "set Authorization: Bearer <API_TOKEN>"})
         try:
             n = int(self.headers.get("Content-Length", 0))
+        except Exception:
+            n = 0
+        if n > MAX_BODY:
+            return self._send(413, {"error": "payload_too_large"})
+        try:
             body = json.loads(self.rfile.read(n) or b"{}")
         except Exception as e:
             return self._send(400, {"error": "bad_json", "detail": str(e)})
