@@ -797,15 +797,18 @@ def _dork_queries(subj):
 
 def _name_tok_hit(tok, text):
     """Word-boundary containment for a name TOKEN — tightens over `tok in text` so short/common name
-    tokens ('Ana'/'Sam') stop over-matching namesakes ('banana'/'Samsung'). Ignore tokens <3 chars."""
-    return len(tok) >= 3 and re.search(r"\b" + re.escape(tok) + r"\b", text, re.I) is not None
+    tokens ('Ana'/'Sam') stop over-matching namesakes ('banana'/'Samsung'). The \\b boundary makes even
+    2-char tokens safe ('Li' matches 'Li' but not 'Lin'/'link'), so CJK/short surnames keep recall."""
+    return len(tok) >= 2 and re.search(r"\b" + re.escape(tok) + r"\b", text, re.I) is not None
 
 
 def _relevance(text, subj):
     """name-gate + hint corroboration (defamation guard). Returns (relevant, STRONG, signals).
     STRONG = name AND a hint both present → the REAL subject, safe to extract. name-only = namesake-prone."""
     low = (text or "").lower()
-    parts = [p.lower() for p in subj["name"].split() if len(p) >= 3]   # skip very-short (<3) name tokens
+    # Keep ALL >=2-char name tokens (word-boundary makes short ones safe) — so an all-short (CJK/Vietnamese) name
+    # isn't gated to zero AND a real token ("Li" in "Li Wei") isn't dropped, keeping the full-name gate precise.
+    parts = [p.lower() for p in subj["name"].split() if len(p) >= 2]
     name_hit = bool(parts) and all(_name_tok_hit(p, low) for p in parts)
     hints = [h.lower() for h in (subj.get("hints", {}).get("firm", []) + subj.get("hints", {}).get("geo", []))]
     hints += [str(h).lower() for h in (subj.get("handles") or {}).values() if h]
