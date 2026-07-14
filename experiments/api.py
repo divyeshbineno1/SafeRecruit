@@ -729,13 +729,16 @@ def _page_blocked(page):
     (a short reason string) or None. The content read is guarded — a torn-down page must not raise."""
     # URL-level signals: the URL itself IS a wall/challenge (unambiguous).
     url_mark = ("/sorry/", "/authwall", "checkpoint/challenge", "/challenge", "recaptcha")
-    # Content markers specific to bot/challenge pages — safe to match anywhere in the HTML.
-    strong_mark = ("unusual traffic", "detected unusual traffic", "verify you are human", "are not a robot",
-                   "enter the characters you see", "recaptcha", "cf-challenge", "just a moment...")
+    # Content markers specific to bot/challenge pages — safe to match anywhere in the HTML. NOTE: "recaptcha" is
+    # deliberately NOT here — a reCAPTCHA WIDGET (api.js / g-recaptcha) is embedded on countless legitimate
+    # team/about/careers/contact pages, so matching it in HTML would drop exactly the content we mine.
+    strong_mark = ("detected unusual traffic", "verify you are human", "are not a robot",
+                   "enter the characters you see", "cf-challenge", "just a moment...")
     # Ambiguous markers — a real article can legitimately contain these. Only treat as BLOCKED when the page has
     # almost no VISIBLE text (a wall/error/challenge page is tiny; a genuine content page is long). Bare "429" is
     # dropped entirely — far too generic (matches prices/ids). This avoids false "blocked" on real content.
-    weak_mark = ("rate limit", "too many requests", "temporarily blocked", "sign in to continue", "please log in", "captcha")
+    weak_mark = ("unusual traffic", "rate limit", "too many requests", "temporarily blocked", "sign in to continue",
+                 "please log in", "captcha", "please wait a few minutes", "try again later")
     try: url = (page.url or "").lower()
     except Exception: url = ""
     for m in url_mark:
