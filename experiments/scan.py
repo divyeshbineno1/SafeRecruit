@@ -216,6 +216,16 @@ def tier_niche(run, subj, log, handles):
     log(f"niche: verified-ish hits={hits}")
 
 
+def _name_tokens(name):
+    """Significant (len>=2) lowercase name tokens — drops initials/punctuation."""
+    return {t for t in re.sub(r"[^a-z ]", " ", (name or "").lower()).split() if len(t) >= 2}
+
+
+def _shares_name_token(a, b):
+    """Case-insensitive token overlap on the significant parts of two names."""
+    return bool(_name_tokens(a) & _name_tokens(b))
+
+
 def tier_gravatar(run, subj, log, emails):
     for em in list(emails)[:4]:
         gh = hashlib.md5(em.strip().lower().encode()).hexdigest()
@@ -223,11 +233,28 @@ def tier_gravatar(run, subj, log, emails):
         if r and r.status_code == 200:
             try:
                 e = r.json()["entry"][0]
-                run.account("gravatar", f"https://gravatar.com/{gh}", handle=em, tier=VERIFIED, corroboration=["email_verified"], source_category="identity")
-                run.fact("gravatar_name", e.get("displayName", ""), tier=REPORTED)
+                disp = e.get("displayName", "")
+                # A gravatar existing for an email hash does NOT prove the SUBJECT owns that email
+                # (it may be a guessed/namesake address). So email-hash alone is ONE weak signal
+                # (email_match → REPORTED), NOT email_verified (STRONG). Only a genuine name match on
+                # the gravatar displayName corroborates that this gravatar is actually the subject's.
+                name_ok = _shares_name_token(disp, subj["name"])
+                subj_toks = _name_tokens(subj["name"])
+                # ALL subject name tokens present AND at least TWO of them — a single-token subject ("Cher") whose
+                # token is a subset of a namesake displayName ("Cher Lloyd") must NOT reach the STRONG path. (An
+                # identical multi-token namesake is the irreducible same-name FCRA class — needs avatar_phash, TODO.)
+                full_ok = len(subj_toks) >= 2 and subj_toks <= _name_tokens(disp)
+                grav_sigs = ["email_match"] + (["name_match"] if name_ok else [])
+                run.account("gravatar", f"https://gravatar.com/{gh}", handle=em, tier=VERIFIED, corroboration=grav_sigs, source_category="identity")
+                run.fact("gravatar_name", disp, tier=REPORTED)
                 for acc in e.get("accounts", []):
-                    run.account(acc.get("shortname", "linked"), acc.get("url", ""), tier=REPORTED, corroboration=["identity_declared"], source_category="social")
-                log(f"gravatar {em}: {e.get('displayName')} + {len(e.get('accounts', []))} linked")
+                    # The gravatar's declared links are the SUBJECT's self-declared links (identity_declared,
+                    # STRONG → VERIFIED) only once the gravatar is confirmed as theirs via a FULL name match —
+                    # a namesake gravatar sharing merely a first name must NOT auto-VERIFY its linked accounts.
+                    # A partial/no match → email-hash coincidence (email_match → REPORTED), never auto-VERIFIED.
+                    linked_sigs = ["identity_declared"] if full_ok else ["email_match"]
+                    run.account(acc.get("shortname", "linked"), acc.get("url", ""), tier=VERIFIED, corroboration=linked_sigs, source_category="social")
+                log(f"gravatar {em}: {disp} + {len(e.get('accounts', []))} linked (name_match={name_ok})")
             except Exception: pass
 
 
