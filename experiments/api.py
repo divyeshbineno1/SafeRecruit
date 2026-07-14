@@ -1884,7 +1884,8 @@ class Handler(BaseHTTPRequestHandler):
         path = self.path.split("?")[0].rstrip("/")
         if path in ("", "/healthz"):
             av = []
-            if SECRETS.exists():
+            # A12: don't disclose the operator's stored-session inventory to UNauthenticated callers when auth is on
+            if SECRETS.exists() and (not API_TOKEN or self._authed()):
                 try: av = [k for k, v in json.loads(SECRETS.read_text()).items() if isinstance(v, dict)]
                 except Exception: av = []
             return self._send(200, {"ok": True, "service": "deep-scan-api", "port": PORT,
@@ -1910,14 +1911,14 @@ class Handler(BaseHTTPRequestHandler):
         return self._send(404, {"error": "not_found", "path": path})
 
     def do_POST(self):
+        if not self._authed():                            # A12: reject BEFORE reading/parsing the body (no pre-auth read)
+            return self._send(401, {"error": "unauthorized", "hint": "set Authorization: Bearer <API_TOKEN>"})
         try:
             n = int(self.headers.get("Content-Length", 0))
             body = json.loads(self.rfile.read(n) or b"{}")
         except Exception as e:
             return self._send(400, {"error": "bad_json", "detail": str(e)})
         path = self.path.split("?")[0].rstrip("/")
-        if not self._authed():                            # A12: gate every mutating/session-driving POST
-            return self._send(401, {"error": "unauthorized", "hint": "set Authorization: Bearer <API_TOKEN>"})
         if path == "/deep-scan":
             return self._start_scan(body)
         if path == "/verify":
