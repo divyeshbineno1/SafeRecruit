@@ -17,7 +17,7 @@ a geo/entity-INFERENCE stage (the "Jumeirah Golf Estates -> Dubai" corroboration
 Session tokens: pasted per request in sessions[] (or fall back to .secrets/cookies.json for the
 operator's own consented session). Names-only logging; values never printed. Run:  ./venv/bin/python api.py
 """
-import json, os, re, time, threading, hashlib, pathlib
+import json, os, re, time, threading, hashlib, hmac, pathlib
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -30,6 +30,9 @@ ROOT = pathlib.Path(__file__).resolve().parent
 SECRETS = ROOT / ".secrets" / "cookies.json"
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36"
 PORT = int(os.environ.get("API_PORT", "8099"))
+# A12: optional bearer token. When set, /deep-scan + /verify + scan-status reads require
+# `Authorization: Bearer <API_TOKEN>`. Empty (dev default) => auth disabled (main() warns once).
+API_TOKEN = os.environ.get("API_TOKEN", "").strip()
 GH_HDR = {"User-Agent": UA, "Accept": "application/vnd.github+json"}
 if os.environ.get("GITHUB_TOKEN"):                        # optional: raises the 60/hr anon limit to 5000/hr
     GH_HDR["Authorization"] = f"Bearer {os.environ['GITHUB_TOKEN']}"
@@ -1857,6 +1860,13 @@ class Handler(BaseHTTPRequestHandler):
 
     def log_message(self, *a): pass   # quiet default logging
 
+    def _authed(self) -> bool:
+        """A12: True if no token is configured (dev-open) OR the request carries the right bearer.
+        Constant-time compare so a wrong token can't be timed out char-by-char."""
+        if not API_TOKEN:
+            return True
+        return hmac.compare_digest(self.headers.get("Authorization", ""), f"Bearer {API_TOKEN}")
+
     def _job_view(self, sid, full=False):
         with JOBS_LOCK: job = dict(JOBS.get(sid, {}))
         rd = ROOT / "runs" / sid
@@ -1885,6 +1895,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, SESSIONS_SCHEMA)
         m = re.match(r"^/deep-scan/([^/]+)(/events|/profile|/graph)?$", path)
         if m:
+            if not self._authed():                        # scan reads expose subject PII — gate them
+                return self._send(401, {"error": "unauthorized", "hint": "set Authorization: Bearer <API_TOKEN>"})
             sid, sub = m.group(1), m.group(2)
             if sub == "/events":
                 logf = ROOT / "runs" / sid / "run.log"
@@ -1904,6 +1916,8 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as e:
             return self._send(400, {"error": "bad_json", "detail": str(e)})
         path = self.path.split("?")[0].rstrip("/")
+        if not self._authed():                            # A12: gate every mutating/session-driving POST
+            return self._send(401, {"error": "unauthorized", "hint": "set Authorization: Bearer <API_TOKEN>"})
         if path == "/deep-scan":
             return self._start_scan(body)
         if path == "/verify":
@@ -1965,6 +1979,10 @@ class Handler(BaseHTTPRequestHandler):
 
 def main():
     print(f"[{tsz()}] deep-scan API on http://127.0.0.1:{PORT}  (runs -> experiments/runs/)")
+    if API_TOKEN:
+        print(f"[{tsz()}] auth ENABLED — POST + scan-status reads require 'Authorization: Bearer <API_TOKEN>'")
+    else:
+        print(f"[{tsz()}] WARNING: API_TOKEN unset — auth disabled (dev only); any local process can drive live sessions")
     ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()
 
 
