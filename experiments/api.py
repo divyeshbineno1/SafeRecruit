@@ -17,9 +17,10 @@ a geo/entity-INFERENCE stage (the "Jumeirah Golf Estates -> Dubai" corroboration
 Session tokens: pasted per request in sessions[] (or fall back to .secrets/cookies.json for the
 operator's own consented session). Names-only logging; values never printed. Run:  ./venv/bin/python api.py
 """
-import json, os, re, time, threading, hashlib, hmac, pathlib
+import json, os, re, time, threading, hashlib, hmac, pathlib, socket, ipaddress
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlparse, urljoin
 
 import scan                                   # reuse the champion $0 tiers verbatim
 from obs import ExperimentRun, VERIFIED, REPORTED, INFERRED, BOUNDARY, STRONG_SINGLE, WEAK_ONLY
@@ -42,6 +43,48 @@ if os.environ.get("GITHUB_TOKEN"):                        # optional: raises the
 def _gh_json(r):
     try: return r.json() if r and getattr(r, "status_code", 0) == 200 else None
     except Exception: return None
+
+
+# Metadata / internal hostnames that must never be fetched even before DNS resolution.
+_SSRF_DENY_HOSTS = {"169.254.169.254", "metadata.google.internal", "metadata"}
+
+
+def _ssrf_safe(url):
+    """Audit A11 SSRF guard for URLs discovered in search/crawl results (NOT the engine's own
+    hardcoded platform navigations). Returns True only when it is safe to fetch/render `url`:
+      • scheme is http/https (rejects file:/gopher:/ftp:/data:/…);
+      • the hostname is not a known metadata/internal name; and
+      • EVERY IP the hostname resolves to is public — reject if any resolved address is
+        private / loopback / link-local / reserved / multicast / unspecified, or the cloud
+        metadata IP 169.254.169.254. Any resolution/parse failure → False (fail closed).
+      Checking the RESOLVED IPs (not just the literal host) closes the STATIC private-DNS case;
+      full DNS-rebinding (a re-resolving fetch getting a different answer) is only partly mitigated
+      by re-validating `page.url` after each navigation + per-redirect-hop in `_extract_content`."""
+    try:
+        p = urlparse(url)
+    except Exception:
+        return False
+    if p.scheme not in ("http", "https"):
+        return False
+    host = (p.hostname or "").strip().rstrip(".")
+    if not host or host.lower() in _SSRF_DENY_HOSTS:
+        return False
+    try:
+        port = p.port or (443 if p.scheme == "https" else 80)
+        infos = socket.getaddrinfo(host, port, proto=socket.IPPROTO_TCP)
+    except Exception:
+        return False
+    if not infos:
+        return False
+    for info in infos:
+        try:
+            addr = ipaddress.ip_address(info[4][0])
+        except ValueError:
+            return False
+        if (addr.is_private or addr.is_loopback or addr.is_link_local or addr.is_reserved
+                or addr.is_multicast or addr.is_unspecified or str(addr) == "169.254.169.254"):
+            return False
+    return True
 
 
 AZ_ENDPOINT = os.environ.get("AZURE_OPENAI_ENDPOINT", "https://your-azure-resource.cognitiveservices.azure.com/").rstrip("/")
@@ -772,10 +815,14 @@ def _page_blocked(page):
 def _render_extract(page, run, url):
     """Render a page IN THE BROWSER so JavaScript executes (a Next.js/React team page actually populates),
     then take the visible text. This is what a bare HTTP fetch (trafilatura on raw HTML) misses. PDFs → pypdf."""
+    if not _ssrf_safe(url):                                    # A11: never render a discovered internal/private URL
+        run.unavailable(f"web_fetch:{url[:60]}", "blocked_ssrf_internal_address"); return ""
     if url.lower().endswith((".pdf", ".doc", ".docx")):
         return _extract_content(run, url)
     try:
         page.goto(url, wait_until="domcontentloaded", timeout=25000)
+        if not _ssrf_safe(page.url):                          # A11: the browser may have followed a 30x to an internal host
+            run.unavailable(f"web_fetch:{url[:60]}", "blocked_ssrf_redirect_to_internal"); return ""
         _b = _page_blocked(page)                              # audit A8: a 429/CAPTCHA/wall is NOT empty content
         if _b:
             run.unavailable(f"web_fetch:{url[:60]}", f"blocked:{_b}"); return ""
@@ -802,11 +849,16 @@ def _render_deep(page, run, url, scrolls=14):
     """Deep render for a single-page-app: scroll to the bottom until the page height stops growing (forces
     lazy/intersection-mounted sections to render), AND click nav buttons like 'Team'/'About' (which on an SPA
     are onClick scroll-to-section, not <a href>) so those sections mount. Then return the full visible text."""
+    if not _ssrf_safe(url):                                    # A11: never deep-render a discovered internal/private URL
+        run.unavailable(f"web_fetch:{url[:60]}", "blocked_ssrf_internal_address"); return ""
     try:
-        page.goto(url, wait_until="domcontentloaded", timeout=25000); page.wait_for_timeout(3000)
+        page.goto(url, wait_until="domcontentloaded", timeout=25000)
+        if not _ssrf_safe(page.url):                          # A11: browser may have followed a 30x to an internal host
+            run.unavailable(f"web_fetch:{url[:60]}", "blocked_ssrf_redirect_to_internal"); return ""
         _b = _page_blocked(page)                              # audit A8: a 429/CAPTCHA/wall is NOT empty content
         if _b:
             run.unavailable(f"web_fetch:{url[:60]}", f"blocked:{_b}"); return ""
+        page.wait_for_timeout(3000)
         last = -1
         for _ in range(scrolls):                              # scroll to bottom until height stabilizes
             try:
@@ -890,7 +942,20 @@ def _self_published(host, personal_domain, subject_name):
 
 def _extract_content(run, url):
     """Fetch a page/doc → clean main text. HTML via trafilatura, PDF via pypdf. '' if blocked/empty."""
-    r = run.http("get", url, headers={"User-Agent": UA}, timeout=25)
+    if not _ssrf_safe(url):                                    # A11: never fetch a discovered internal/private URL
+        run.unavailable(f"web_fetch:{url[:60]}", "blocked_ssrf_internal_address"); return ""
+    r = None
+    for _ in range(4):                                         # A11: follow redirects MANUALLY, re-gating each hop —
+        r = run.http("get", url, headers={"User-Agent": UA}, timeout=25, follow_redirects=False)
+        if not r:
+            return ""                                          # a public URL can 302→internal, so the guard MUST
+        if getattr(r, "status_code", 0) in (301, 302, 303, 307, 308):   # re-run on every Location before following
+            loc = (r.headers.get("location") if hasattr(r, "headers") else "") or ""
+            nxt = urljoin(url, loc)
+            if not loc or not _ssrf_safe(nxt):
+                run.unavailable(f"web_fetch:{url[:60]}", "blocked_ssrf_redirect_to_internal"); return ""
+            url = nxt; continue
+        break
     if not r or getattr(r, "status_code", 0) != 200 or not getattr(r, "content", None):
         return ""
     ct = (r.headers.get("content-type", "") if hasattr(r, "headers") else "").lower()
