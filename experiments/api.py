@@ -331,6 +331,9 @@ def tier_ig_auth(run, subj, log, ig_cookies, handle=None, config=None):
             page.wait_for_timeout(6000)
             if "/accounts/login" in page.url:
                 run.unavailable(f"instagram:{handle}", "session_invalid"); ctx.close(); b.close(); return out
+            _b = _page_blocked(page)                          # audit A8: a 429/challenge ≠ an empty profile
+            if _b:
+                run.unavailable(f"instagram:{handle}", f"blocked:{_b}"); ctx.close(); b.close(); return out
             wpi = page.evaluate(WPI_JS, handle)
             if isinstance(wpi, dict): cap.append(wpi)
             users = []
@@ -719,6 +722,24 @@ def tier_structured_apis(run, subj, log, config=None):
     return {"n": n}
 
 
+def _page_blocked(page):
+    """Audit A8 — 'absence ≠ clean': detect a 429 / CAPTCHA / login-wall / challenge page so a rate-limited or
+    walled read is recorded as BLOCKED (unavailable), never as a genuinely empty profile. Checks the current
+    page URL + a slice of the rendered HTML (case-insensitive) for block markers. Returns the matched marker
+    (a short reason string) or None. The content read is guarded — a torn-down page must not raise."""
+    markers = ("unusual traffic", "/sorry/", "recaptcha", "captcha", "verify you are human", "are not a robot",
+               "rate limit", "429", "too many requests", "temporarily blocked", "checkpoint/challenge",
+               "/authwall", "sign in to continue", "please log in")
+    try: hay = (page.url or "").lower()
+    except Exception: hay = ""
+    try: hay += " " + (page.content()[:5000] or "").lower()
+    except Exception: pass
+    for m in markers:
+        if m in hay:
+            return m
+    return None
+
+
 def _render_extract(page, run, url):
     """Render a page IN THE BROWSER so JavaScript executes (a Next.js/React team page actually populates),
     then take the visible text. This is what a bare HTTP fetch (trafilatura on raw HTML) misses. PDFs → pypdf."""
@@ -726,6 +747,9 @@ def _render_extract(page, run, url):
         return _extract_content(run, url)
     try:
         page.goto(url, wait_until="domcontentloaded", timeout=25000)
+        _b = _page_blocked(page)                              # audit A8: a 429/CAPTCHA/wall is NOT empty content
+        if _b:
+            run.unavailable(f"web_fetch:{url[:60]}", f"blocked:{_b}"); return ""
         page.wait_for_timeout(3000)                           # let JS render (team lists, etc.)
         try: page.mouse.wheel(0, 2200); page.wait_for_timeout(900)
         except Exception: pass
@@ -751,6 +775,9 @@ def _render_deep(page, run, url, scrolls=14):
     are onClick scroll-to-section, not <a href>) so those sections mount. Then return the full visible text."""
     try:
         page.goto(url, wait_until="domcontentloaded", timeout=25000); page.wait_for_timeout(3000)
+        _b = _page_blocked(page)                              # audit A8: a 429/CAPTCHA/wall is NOT empty content
+        if _b:
+            run.unavailable(f"web_fetch:{url[:60]}", f"blocked:{_b}"); return ""
         last = -1
         for _ in range(scrolls):                              # scroll to bottom until height stabilizes
             try:
@@ -999,6 +1026,9 @@ def tier_linkedin_auth(run, subj, log, li_cookies, handle=None, config=None):
                 page.goto(f"https://www.linkedin.com{path}", wait_until="domcontentloaded", timeout=45000)
                 page.wait_for_timeout(5500); page.mouse.wheel(0, 1800); page.wait_for_timeout(2500)
             except Exception: pass
+            _b = _page_blocked(page)                          # audit A8: a 429/checkpoint ≠ empty — stop, don't hammer
+            if _b:                                            # session is valid (feed loaded); we're throttled/walled
+                run.unavailable(f"linkedin:{handle}", f"blocked:{_b}"); return True
         try: page.screenshot(path=str(run.dir / "artifacts" / "linkedin.png"), full_page=True)
         except Exception: pass
         return True
@@ -1109,6 +1139,9 @@ def tier_x_auth(run, subj, log, x_cookies, handle=None, config=None):
             except Exception: pass
             if any(x in page.url for x in ("/login", "i/flow/login", "/account/access")):
                 run.unavailable(f"x:{handle}", "session_invalid_or_challenge"); ctx.close(); b.close(); return out
+            _b = _page_blocked(page)                          # audit A8: a 429/challenge ≠ an empty profile
+            if _b:
+                run.unavailable(f"x:{handle}", f"blocked:{_b}"); ctx.close(); b.close(); return out
             users = []; [_walk(j, lambda d: isinstance(d, dict) and "screen_name" in d and "followers_count" in d, users) for j in cap]
             me = next((u for u in users if u.get("screen_name", "").lower() == handle.lower()), None)
             src = f"https://x.com/{handle}"
