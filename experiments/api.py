@@ -1074,8 +1074,8 @@ def tier_linkedin_auth(run, subj, log, li_cookies, handle=None, config=None):
         school = _school(e)
         if not school or school == "string" or school.startswith("com.linkedin") or school in eseen: continue
         eseen.add(school); schools.add(school.lower())
-        degree = (e.get("degreeName") or _txt(e.get("subtitle")) or "").strip()
-        field = (e.get("fieldOfStudy") or "").strip()
+        degree = (_txt(e.get("degreeName")) or _txt(e.get("subtitle")) or "").strip()   # _txt: crash-safe on dict/int
+        field = _txt(e.get("fieldOfStudy")).strip()
         run.fact(f"li_education:{school}", (f"{degree} {field} {_when(e)}".strip() or school),
                  tier=REPORTED, source_url=src, signals=["identity_declared", "bio_match"])
     # positions: $type-typed Position, or a generic timeline component (title + company-like subtitle + a timeframe)
@@ -1084,12 +1084,14 @@ def tier_linkedin_auth(run, subj, log, li_cookies, handle=None, config=None):
         t = str(e.get("$type", "")); title = _title(e); company = _company(e); when = _when(e)
         is_pos = "Position" in t
         if not is_pos and not any(x in t for x in ("Education", "School", "Skill")):
-            is_pos = bool(title and company and (when or e.get("companyUrn")))
+            # untyped component: require a real companyUrn — an untyped EDUCATION card also has title/subtitle/when,
+            # so keying off `when` misfiled "Stanford @ MS, CS" as employment; a schoolUrn is not a companyUrn.
+            is_pos = bool(title and company and e.get("companyUrn"))
         if not is_pos or not title or not company or company.startswith("com.linkedin") or company.lower() in schools: continue
         k = (title, company)
         if k in pseen: continue
         pseen.add(k)
-        loc = (e.get("locationName") or "").strip()
+        loc = _txt(e.get("locationName")).strip()
         run.fact(f"li_experience:{company}", f"{title} @ {company} {when} {loc}".strip(),
                  tier=REPORTED, source_url=src, signals=["identity_declared", "bio_match"])
     # skills: $type contains Skill → name (flat) or titleV2 component
