@@ -827,7 +827,9 @@ def _self_published(host, personal_domain, subject_name):
         return True
     tokens = [re.sub(r"[^a-z0-9]", "", p.lower()) for p in (subject_name or "").split() if len(p) > 1]
     hostkey = re.sub(r"[^a-z0-9]", "", host)
-    return bool(tokens) and all(t in hostkey for t in tokens)
+    # Require the CONCATENATED full name as a contiguous substring (not each token anywhere) — else short tokens
+    # over-match: "Sam Ng" wrongly deems samsung.com self-published and strips a real employer page's bio_match.
+    return bool(tokens) and "".join(tokens) in hostkey
 
 
 def _extract_content(run, url):
