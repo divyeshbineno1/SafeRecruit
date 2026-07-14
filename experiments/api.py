@@ -92,6 +92,12 @@ GENERIC = [(r"\U0001F4CD\s*([A-Za-z][A-Za-z ,]{2,28})", "location"),          # 
 JOBS, JOBS_LOCK = {}, threading.Lock()
 
 
+def _job_set(job, **kw):
+    """Mutate a per-job dict under JOBS_LOCK (the background pipeline thread races _job_view's snapshot copy)."""
+    with JOBS_LOCK:
+        job.update(kw)
+
+
 def tsz(): return datetime.now(timezone.utc).isoformat()
 
 
@@ -1686,7 +1692,7 @@ def run_pipeline(run, subject, config, sessions, job):
     def phase(name, fn):
         if name in SKIP:
             run.unavailable(f"tier:{name}", "skipped_by_config"); log(f"tier {name} skipped (config.skip)"); return None
-        job["phase"] = name
+        _job_set(job, phase=name)
         try:
             with run.span(name): return fn()
         except Exception as e:
@@ -1729,7 +1735,7 @@ def run_pipeline(run, subject, config, sessions, job):
         ck = sessions.get(plat)
         if not ck or plat in SKIP or f"{plat}_auth" in SKIP or tier_fn in ran_fns:
             continue
-        job["phase"] = f"{plat}_auth"
+        _job_set(job, phase=f"{plat}_auth")
         try:
             r = tier_fn(run, subj, log, ck, None, config); ran_auth.append(plat); ran_fns.add(tier_fn)
             if plat in ("instagram", "threads") and isinstance(r, dict): ig_out = r
@@ -1741,14 +1747,14 @@ def run_pipeline(run, subject, config, sessions, job):
 
     llm = phase("llm_parse", lambda: stage_llm_parse(run, subj, log, config)) or {}   # AI-parse text → structured (never crashes the run)
     phase("pivot", lambda: stage_pivot(run, subj, log, config))   # 2nd round: re-query discovered selectors → corroborate
-    job["phase"] = "infer"
+    _job_set(job, phase="infer")
     stage_infer(run, subj, log)                 # the Jumeirah-style geo/entity corroboration
 
     depth = int(config.get("depth", 0) or 0)    # DEPTH-1 associate recursion (the person-graph primitive)
     run.associates = []
     if depth >= 1:
         cap = int(config.get("max_associates", 12))
-        job["phase"] = "associates:mining"
+        _job_set(job, phase="associates:mining")
         known_gh = (subj.get("handles") or {}).get("github")            # mine ONLY the CONFIRMED account's repos
         subj_logins = [known_gh] if known_gh else list(gh)[:1]          # (a namesake's repos = wrong collaborators)
         gh_assoc = mine_associates(run, subj, log, subj_logins, cap)     # GitHub co-contributors (strong: login+email)
@@ -1772,7 +1778,7 @@ def run_pipeline(run, subject, config, sessions, job):
             f"{len(firm_colleagues)} firm-colleague [cap {cap}]: {[a.get('login') or a.get('name') for a in frontier]}")
         for a in frontier:
             aname = a.get("login") or a.get("name")
-            job["phase"] = f"assoc:{aname}"
+            _job_set(job, phase=f"assoc:{aname}")
             res = run_associate_subscan(a, subj["key"], log)
             run.associates.append(res)
             log(f"  ↳ {aname}: {'✓report' if res.get('report_exists') else '✗'} · "
@@ -1780,9 +1786,9 @@ def run_pipeline(run, subject, config, sessions, job):
         if depth >= 2:
             run.unavailable("recursion_depth", f"depth={depth}_capped_at_1 (deeper recursion is the next build)")
     scan.emit_profile(run, subj, log)
-    job["phase"] = "summary"
+    _job_set(job, phase="summary")
     md, struct = build_summary(run, subj)
-    job["summary_headline"] = struct["headline"]
+    _job_set(job, summary_headline=struct["headline"])
     log(f"DEEP-SCAN DONE · {run.metrics()['accounts_verified']} verified / {run.metrics()['facts']} facts / "
         f"{run.metrics()['interaction_edges']} edges / {run.metrics()['unavailable']} unavail / {run.metrics()['wall_time_s']}s")
 
@@ -1790,12 +1796,12 @@ def run_pipeline(run, subject, config, sessions, job):
 def execute(run, subject, config, sessions, job):
     try:
         run_pipeline(run, subject, config, sessions, job)
-        job["status"] = "done"
+        _job_set(job, status="done")
     except Exception as e:
         run.event("run_error", data={"error": repr(e)}, level="error")
-        job["status"] = "error"; job["error"] = repr(e)
+        _job_set(job, status="error", error=repr(e))
     finally:
-        job["metrics"] = run.metrics()
+        _job_set(job, metrics=run.metrics())
         run.finish()
         for f in (run._events, run._spans, run._reqs):
             try: f.close()
