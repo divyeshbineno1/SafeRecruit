@@ -120,11 +120,19 @@ def tier_github(run, subj, log):
 
 
 def tier_gitmine(run, subj, log, gh_handles):
-    emails, collabs = {}, {}    # dedup: email->names, name->{repos}  (record ONCE, not per commit)
+    # SECURITY (A6): `git log` %ae/%an are ATTACKER-CONTROLLED — any committer/PR author sets
+    # author.name/email freely, and `--all` sweeps every ref (unmerged branches, merged PRs) in the
+    # repo. So a bare first-name substring on %ae/%an CANNOT prove authorship and MUST NOT earn the
+    # STRONG `cross_commit`/VERIFIED badge (that path let a planted email/co-author be auto-VERIFIED and
+    # dragged in as an associate — defamation-by-association). Only a GitHub-issued noreply address that
+    # embeds THIS confirmed login is an UNFORGEABLE tie to the subject we cloned → cross_commit is
+    # legitimate there. Everything else is KEPT but capped at REPORTED with a WEAK signal.
+    emails, leads, collabs = {}, {}, {}   # login-tied (VERIFIED) · %ae/%an-matched (REPORTED lead) · co-authors
     first = subj["name"].split()[0].lower()
     work = pathlib.Path(f"/tmp/scan_gitmine/{subj['key']}")
     work.mkdir(parents=True, exist_ok=True)
     for login in list(gh_handles)[:2]:
+        gh_noreply = re.compile(r"^(?:\d+\+)?" + re.escape(login.lower()) + r"@users\.noreply\.github\.com$")
         rr = run.http("get", f"{GH}/users/{login}/repos?per_page=100&sort=pushed",
                       headers={"User-Agent": UA, "Accept": "application/vnd.github+json"})
         repos = [rp for rp in (rr.json() if rr and rr.status_code == 200 else []) if not rp.get("fork")]
@@ -138,18 +146,24 @@ def tier_gitmine(run, subj, log, gh_handles):
                 parts = line.split("|")
                 if len(parts) < 2: continue
                 em, an = parts[0].strip().lower(), parts[1].strip()
-                if "noreply" in em: continue
-                if (first in em.split("@")[0]) or (first in an.lower()):
+                if gh_noreply.match(em):                       # UNFORGEABLE tie to the confirmed login → subject's own commit
                     emails.setdefault(em, set()).add(an)
+                elif "noreply" in em:
+                    continue                                   # some other user's/provider's noreply — not the subject
+                elif (first in em.split("@")[0]) or (first in an.lower()):
+                    leads.setdefault(em, set()).add(an)        # untrusted %ae/%an first-name match — a lead, NOT proof
                 elif an:
                     collabs.setdefault(an, set()).add(f"{login}/{rp['name']}")
-    for em, names in emails.items():                       # record each unique email ONCE
+    for em, names in emails.items():                       # login-tied: cross_commit is legitimate → VERIFIED
         run.account("email", f"mailto:{em}", handle=em, tier=VERIFIED, corroboration=["cross_commit", "email_verified"], source_category="dev")
         run.fact(f"commit_email:{em}", ", ".join(sorted(names)), tier=VERIFIED, signals=["cross_commit"])
-    for an, repos_set in collabs.items():                  # record each unique collaborator ONCE
-        run.edge(an, "co_contributor", evidence=f"committed to {sorted(repos_set)[0]}", signals=["co_authorship", "cross_commit"], tier=VERIFIED)
-    log(f"gitmine: personal_emails={sorted(emails)} · collaborators={len(collabs)}")
-    return set(emails)
+    for em, names in leads.items():                        # untrusted %ae/%an → KEEP but cap at REPORTED, WEAK signal only
+        run.account("email", f"mailto:{em}", handle=em, tier=REPORTED, corroboration=["email_match"], source_category="dev")
+        run.fact(f"commit_email_lead:{em}", ", ".join(sorted(names)), tier=REPORTED, signals=["email_match"])
+    for an, repos_set in collabs.items():                  # co-authors from a bare %an → REPORTED lead, NEVER a VERIFIED associate
+        run.edge(an, "co_contributor", evidence=f"committed to {sorted(repos_set)[0]}", signals=["co_authorship"], tier=REPORTED)
+    log(f"gitmine: login_tied_emails={sorted(emails)} · leads={sorted(leads)} · collaborators={len(collabs)}")
+    return set(emails) | set(leads)
 
 
 def tier_holehe(run, subj, log, emails):
