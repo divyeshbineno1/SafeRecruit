@@ -818,6 +818,29 @@ def _relevance(text, subj):
     return (name_hit or hint_hit), (name_hit and hint_hit), sigs
 
 
+def _self_published(host, personal_domain, subject_name):
+    """True if HOST is a page the SUBJECT controls — their own personal domain (as discovered, stored
+    as a full URL) or a self-publishing platform (medium/substack/wordpress/blogspot/dev.to/hashnode/
+    notion.site/github.io), or a domain carrying their name. Its claims are SELF-REPORT → carry
+    claim_declared (never verifies, caps at REPORTED), never bio_match — a subject's own site can't
+    corroborate itself toward VERIFIED."""
+    host = (host or "").lower()
+    if not host:
+        return False
+    if personal_domain:
+        pd = re.sub(r"^https?://(www\.)?", "", personal_domain).split("/")[0].lower()
+        if pd and (host == pd or host.endswith("." + pd)):
+            return True
+    if any(p in host for p in ("medium.com", "substack.com", "wordpress.com", "blogspot.",
+                               "dev.to", "hashnode.", "notion.site", "github.io")):
+        return True
+    tokens = [re.sub(r"[^a-z0-9]", "", p.lower()) for p in (subject_name or "").split() if len(p) > 1]
+    hostkey = re.sub(r"[^a-z0-9]", "", host)
+    # Require the CONCATENATED full name as a contiguous substring (not each token anywhere) — else short tokens
+    # over-match: "Sam Ng" wrongly deems samsung.com self-published and strips a real employer page's bio_match.
+    return bool(tokens) and "".join(tokens) in hostkey
+
+
 def _extract_content(run, url):
     """Fetch a page/doc → clean main text. HTML via trafilatura, PDF via pypdf. '' if blocked/empty."""
     r = run.http("get", url, headers={"User-Agent": UA}, timeout=25)
@@ -930,6 +953,10 @@ def tier_web_research(run, subj, log, config=None):
                     # NAMESAKE candidate → BOUNDARY: kept as a fact (keep-all) but NOT fed to the LLM as subject truth.
                     rel, strong, sigs = _relevance(txt[:3000], subj)
                     tier = REPORTED if strong else BOUNDARY
+                    # SELF-PUBLISHED (subject's own site/blog/platform) = self-report → bio_match can't
+                    # launder it toward VERIFIED; demote the corroborating signal to claim_declared.
+                    if _self_published(host, personal_domain, subj["name"]):
+                        sigs = ["claim_declared" if s == "bio_match" else s for s in sigs]
                     run.fact(f"web_content:{host}", txt[:1600], tier=tier, source_url=url, signals=(sigs or ["name_match"]))
                     followed += 1; log(f"rendered+extracted {len(txt)}c [{tier}] ← {url}")
                 else:
@@ -941,7 +968,10 @@ def tier_web_research(run, subj, log, config=None):
 
                 def _mine(url, txt):
                     if txt and len(txt) > 60:
-                        run.fact(f"firm_page:{url.replace('https://', '')[:70]}", txt[:2400], tier=REPORTED, source_url=url, signals=["bio_match"])
+                        mhost = re.sub(r"^https?://(www\.)?", "", url).split("/")[0]
+                        # a real third-party firm/org site stays bio_match; only the subject's OWN site is self-report.
+                        msig = "claim_declared" if _self_published(mhost, personal_domain, subj["name"]) else "bio_match"
+                        run.fact(f"firm_page:{url.replace('https://', '')[:70]}", txt[:2400], tier=REPORTED, source_url=url, signals=[msig])
                         for nm in _person_names(txt):
                             if nm.lower() != subj["name"].lower() and nm not in colleague_names:
                                 colleague_names.append(nm)
