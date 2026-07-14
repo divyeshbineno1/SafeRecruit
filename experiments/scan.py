@@ -239,15 +239,17 @@ def tier_gravatar(run, subj, log, emails):
                 # (email_match → REPORTED), NOT email_verified (STRONG). Only a genuine name match on
                 # the gravatar displayName corroborates that this gravatar is actually the subject's.
                 name_ok = _shares_name_token(disp, subj["name"])
+                subj_toks = _name_tokens(subj["name"])
+                full_ok = bool(subj_toks) and subj_toks <= _name_tokens(disp)   # ALL subject name tokens present
                 grav_sigs = ["email_match"] + (["name_match"] if name_ok else [])
                 run.account("gravatar", f"https://gravatar.com/{gh}", handle=em, tier=VERIFIED, corroboration=grav_sigs, source_category="identity")
                 run.fact("gravatar_name", disp, tier=REPORTED)
                 for acc in e.get("accounts", []):
-                    # The gravatar's declared links are the SUBJECT's self-declared links
-                    # (identity_declared, STRONG) only once the gravatar is confirmed as theirs via a
-                    # name match; from an unconfirmed gravatar they are mere email-hash coincidences
-                    # (email_match → REPORTED), never auto-VERIFIED.
-                    linked_sigs = ["identity_declared"] if name_ok else ["email_match"]
+                    # The gravatar's declared links are the SUBJECT's self-declared links (identity_declared,
+                    # STRONG → VERIFIED) only once the gravatar is confirmed as theirs via a FULL name match —
+                    # a namesake gravatar sharing merely a first name must NOT auto-VERIFY its linked accounts.
+                    # A partial/no match → email-hash coincidence (email_match → REPORTED), never auto-VERIFIED.
+                    linked_sigs = ["identity_declared"] if full_ok else ["email_match"]
                     run.account(acc.get("shortname", "linked"), acc.get("url", ""), tier=VERIFIED, corroboration=linked_sigs, source_category="social")
                 log(f"gravatar {em}: {disp} + {len(e.get('accounts', []))} linked (name_match={name_ok})")
             except Exception: pass
