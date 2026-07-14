@@ -71,6 +71,12 @@ def classify(url):
     return None
 
 
+def _name_tok_hit(tok, text):
+    """Word-boundary containment for a name TOKEN — tightens over `tok in text` so short/common name
+    tokens ('Ana'/'Sam') stop over-matching namesakes ('Anand'/'Samsung'). Ignore tokens <3 chars."""
+    return len(tok) >= 3 and re.search(r"\b" + re.escape(tok) + r"\b", text, re.I) is not None
+
+
 # ── tiers ────────────────────────────────────────────────────────────────────────
 def tier_search(run, subj, log):
     found = {}
@@ -108,7 +114,7 @@ def tier_github(run, subj, log):
         if not d or d.status_code != 200: continue
         j = d.json(); name = (j.get("name") or "").lower()
         first = subj["name"].split()[0].lower()
-        sigs = ["name_match"] if first in name else []
+        sigs = ["name_match"] if _name_tok_hit(first, name) else []
         if any(h.lower() in (j.get("bio") or "").lower() for h in subj.get("hints", {}).get("firm", [])): sigs.append("bio_match")
         run.account("github", j["html_url"], handle=login, tier=VERIFIED if len(set(sigs)) >= 2 else REPORTED,
                     corroboration=sigs or ["name_match"], source_category="dev")
@@ -139,7 +145,7 @@ def tier_gitmine(run, subj, log, gh_handles):
                 if len(parts) < 2: continue
                 em, an = parts[0].strip().lower(), parts[1].strip()
                 if "noreply" in em: continue
-                if (first in em.split("@")[0]) or (first in an.lower()):
+                if (first in em.split("@")[0]) or _name_tok_hit(first, an.lower()):
                     emails.setdefault(em, set()).add(an)
                 elif an:
                     collabs.setdefault(an, set()).add(f"{login}/{rp['name']}")

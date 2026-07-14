@@ -795,12 +795,18 @@ def _dork_queries(subj):
     return list(dict.fromkeys([q for q in qs if q]))
 
 
+def _name_tok_hit(tok, text):
+    """Word-boundary containment for a name TOKEN — tightens over `tok in text` so short/common name
+    tokens ('Ana'/'Sam') stop over-matching namesakes ('banana'/'Samsung'). Ignore tokens <3 chars."""
+    return len(tok) >= 3 and re.search(r"\b" + re.escape(tok) + r"\b", text, re.I) is not None
+
+
 def _relevance(text, subj):
     """name-gate + hint corroboration (defamation guard). Returns (relevant, STRONG, signals).
     STRONG = name AND a hint both present → the REAL subject, safe to extract. name-only = namesake-prone."""
     low = (text or "").lower()
-    parts = [p.lower() for p in subj["name"].split() if len(p) > 1]
-    name_hit = bool(parts) and all(p in low for p in parts)
+    parts = [p.lower() for p in subj["name"].split() if len(p) >= 3]   # skip very-short (<3) name tokens
+    name_hit = bool(parts) and all(_name_tok_hit(p, low) for p in parts)
     hints = [h.lower() for h in (subj.get("hints", {}).get("firm", []) + subj.get("hints", {}).get("geo", []))]
     hints += [str(h).lower() for h in (subj.get("handles") or {}).values() if h]
     hints += [e.lower() for e in subj.get("emails", [])]
@@ -1113,7 +1119,7 @@ def tier_x_auth(run, subj, log, x_cookies, handle=None, config=None):
             me = next((u for u in users if u.get("screen_name", "").lower() == handle.lower()), None)
             src = f"https://x.com/{handle}"
             if me:
-                sigs = ["name_match"] if subj["name"].split()[0].lower() in (me.get("name", "").lower()) else []
+                sigs = ["name_match"] if _name_tok_hit(subj["name"].split()[0].lower(), me.get("name") or "") else []
                 if any(h in (me.get("description", "") or "").lower() for h in subj.get("hints", {}).get("firm", [])): sigs.append("bio_match")
                 run.account("twitter", src, handle=handle, tier=VERIFIED if len(set(sigs)) >= 2 else REPORTED,
                             corroboration=sigs or ["name_match"], source_category="social")
