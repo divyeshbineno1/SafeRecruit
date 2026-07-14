@@ -20,7 +20,7 @@ operator's own consented session). Names-only logging; values never printed. Run
 import json, os, re, time, threading, hashlib, pathlib, socket, ipaddress
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlparse
+from urllib.parse import urlparse, urljoin
 
 import scan                                   # reuse the champion $0 tiers verbatim
 from obs import ExperimentRun, VERIFIED, REPORTED, INFERRED, BOUNDARY, STRONG_SINGLE, WEAK_ONLY
@@ -52,8 +52,10 @@ def _ssrf_safe(url):
       • the hostname is not a known metadata/internal name; and
       • EVERY IP the hostname resolves to is public — reject if any resolved address is
         private / loopback / link-local / reserved / multicast / unspecified, or the cloud
-        metadata IP 169.254.169.254. Checking the RESOLVED IPs (not just the literal host)
-        closes DNS-rebinding. Any resolution/parse failure → False (fail closed)."""
+        metadata IP 169.254.169.254. Any resolution/parse failure → False (fail closed).
+      Checking the RESOLVED IPs (not just the literal host) closes the STATIC private-DNS case;
+      full DNS-rebinding (a re-resolving fetch getting a different answer) is only partly mitigated
+      by re-validating `page.url` after each navigation + per-redirect-hop in `_extract_content`."""
     try:
         p = urlparse(url)
     except Exception:
@@ -769,6 +771,8 @@ def _render_extract(page, run, url):
         return _extract_content(run, url)
     try:
         page.goto(url, wait_until="domcontentloaded", timeout=25000)
+        if not _ssrf_safe(page.url):                          # A11: the browser may have followed a 30x to an internal host
+            run.unavailable(f"web_fetch:{url[:60]}", "blocked_ssrf_redirect_to_internal"); return ""
         page.wait_for_timeout(3000)                           # let JS render (team lists, etc.)
         try: page.mouse.wheel(0, 2200); page.wait_for_timeout(900)
         except Exception: pass
@@ -795,7 +799,10 @@ def _render_deep(page, run, url, scrolls=14):
     if not _ssrf_safe(url):                                    # A11: never deep-render a discovered internal/private URL
         run.unavailable(f"web_fetch:{url[:60]}", "blocked_ssrf_internal_address"); return ""
     try:
-        page.goto(url, wait_until="domcontentloaded", timeout=25000); page.wait_for_timeout(3000)
+        page.goto(url, wait_until="domcontentloaded", timeout=25000)
+        if not _ssrf_safe(page.url):                          # A11: browser may have followed a 30x to an internal host
+            run.unavailable(f"web_fetch:{url[:60]}", "blocked_ssrf_redirect_to_internal"); return ""
+        page.wait_for_timeout(3000)
         last = -1
         for _ in range(scrolls):                              # scroll to bottom until height stabilizes
             try:
@@ -858,7 +865,18 @@ def _extract_content(run, url):
     """Fetch a page/doc → clean main text. HTML via trafilatura, PDF via pypdf. '' if blocked/empty."""
     if not _ssrf_safe(url):                                    # A11: never fetch a discovered internal/private URL
         run.unavailable(f"web_fetch:{url[:60]}", "blocked_ssrf_internal_address"); return ""
-    r = run.http("get", url, headers={"User-Agent": UA}, timeout=25)
+    r = None
+    for _ in range(4):                                         # A11: follow redirects MANUALLY, re-gating each hop —
+        r = run.http("get", url, headers={"User-Agent": UA}, timeout=25, follow_redirects=False)
+        if not r:
+            return ""                                          # a public URL can 302→internal, so the guard MUST
+        if getattr(r, "status_code", 0) in (301, 302, 303, 307, 308):   # re-run on every Location before following
+            loc = (r.headers.get("location") if hasattr(r, "headers") else "") or ""
+            nxt = urljoin(url, loc)
+            if not loc or not _ssrf_safe(nxt):
+                run.unavailable(f"web_fetch:{url[:60]}", "blocked_ssrf_redirect_to_internal"); return ""
+            url = nxt; continue
+        break
     if not r or getattr(r, "status_code", 0) != 200 or not getattr(r, "content", None):
         return ""
     ct = (r.headers.get("content-type", "") if hasattr(r, "headers") else "").lower()
